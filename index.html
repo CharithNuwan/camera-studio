@@ -42,12 +42,46 @@
             100% { transform: scale(1) rotate(-7deg); opacity: 1; }
         }
         .stamp-pop { animation: stampPop 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+
+        /* ---- v19: camera frame (shape / size / fit come from the "Camera Frame" bar) ---- */
+        :root { --vhu: 1vh; --vhd: 1vh; }
+        @supports (height: 1svh) { :root { --vhu: 1svh; --vhd: 1dvh; } }
+        #cameraStage {
+            --stage-ar: 1.7778; --stage-scale: 0.75; --stage-maxvh: 85;
+            width: calc(min(100%, calc(var(--stage-maxvh) * var(--vhu) * var(--stage-ar))) * var(--stage-scale));
+            aspect-ratio: var(--stage-ar);
+            margin-left: auto; margin-right: auto;
+        }
+        #stageDock.is-pinned {
+            position: sticky; top: 0; z-index: 30; padding: 6px 0;
+            background: #060913; box-shadow: 0 12px 18px -14px rgba(0, 0, 0, 0.95);
+        }
+        #stageDock.is-full {
+            position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 45; margin: 0 !important; padding: 0;
+            background: #000; display: flex; align-items: center; justify-content: center;
+        }
+        #stageDock.is-full #cameraStage {
+            width: min(100vw, calc(100 * var(--vhd) * var(--stage-ar)));
+            border-radius: 0; border-width: 0;
+        }
+        body.stage-full-open { overflow: hidden; }
+
+        /* ---- v19: phone-friendly touches ---- */
+        button, select, label, input, summary { touch-action: manipulation; }
+        @media (max-width: 640px) {
+            /* 16px text stops iPhone from zooming the page when a box is tapped */
+            select, input[type="text"], input[type="number"], input[type="search"], textarea { font-size: 16px !important; }
+            .m-touch button, .m-touch select { min-height: 42px; }
+            #actionBar button { flex: 1 1 30%; padding-left: 6px; padding-right: 6px; white-space: nowrap; }
+            #actionBar select { flex: 1 1 100%; }
+            #frameBar select { flex: 1 1 0; min-width: 0; }
+        }
     </style>
 </head>
 <body class="antialiased selection:bg-indigo-500/30 selection:text-indigo-100">
 
     <!-- Toast Container -->
-    <div id="toastContainer" class="fixed top-4 right-4 z-50 flex flex-col items-end gap-2 pointer-events-none max-w-sm"></div>
+    <div id="toastContainer" class="fixed top-4 right-4 left-4 sm:left-auto z-50 flex flex-col items-end gap-2 pointer-events-none sm:max-w-sm"></div>
 
     <div class="max-w-6xl mx-auto px-3 sm:px-5 py-4 space-y-4">
 
@@ -84,21 +118,22 @@
             <button id="errorDismissBtn" type="button" class="px-2.5 py-1 rounded-lg bg-rose-900 text-rose-100 text-xs font-bold cursor-pointer">Dismiss</button>
         </div>
 
-        <!-- Live Camera Stage -->
-        <section class="rounded-3xl bg-slate-950 border border-slate-800/90 p-3 sm:p-4 space-y-3 shadow-2xl">
-            <div id="cameraStage" class="relative w-full aspect-video max-h-[60vh] rounded-2xl bg-slate-900 overflow-hidden select-none border border-slate-800">
+        <!-- Live Camera Stage (v19: sits in its own dock so it can be pinned on top or shown full screen) -->
+        <div id="stageDock">
+            <div id="cameraStage" class="relative rounded-2xl bg-slate-900 overflow-hidden select-none border border-slate-800">
                 <video id="videoEl" autoplay playsinline muted class="w-full h-full object-cover hidden"></video>
                 <canvas id="overlayCanvas" class="absolute inset-0 w-full h-full pointer-events-none z-10"></canvas>
 
                 <!-- Offline Placeholder -->
-                <div id="cameraPlaceholder" class="absolute inset-0 z-20 flex flex-col items-center justify-center text-center p-6 bg-gradient-to-b from-slate-900/95 to-slate-950">
-                    <div class="w-14 h-14 rounded-2xl bg-indigo-600/20 border border-indigo-500/40 flex items-center justify-center mb-3">
-                        <svg class="w-7 h-7 text-indigo-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <div id="cameraPlaceholder" class="absolute inset-0 z-20 flex flex-col items-center justify-center text-center p-3 sm:p-6 bg-gradient-to-b from-slate-900/95 to-slate-950">
+                    <div class="w-10 h-10 sm:w-14 sm:h-14 rounded-2xl bg-indigo-600/20 border border-indigo-500/40 flex items-center justify-center mb-2 sm:mb-3 shrink-0">
+                        <svg class="w-5 h-5 sm:w-7 sm:h-7 text-indigo-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path>
                         </svg>
                     </div>
                     <h2 class="text-base font-bold text-white">Camera Offline</h2>
-                    <p class="text-xs text-slate-400 mt-1 max-w-md">Click <b>Start Camera</b> below for instant zero-lag video, or open the <b>Photo Analyzer</b> tab to inspect uploaded photos offline.</p>
+                    <p class="hidden sm:block text-xs text-slate-400 mt-1 max-w-md">Click <b>Start Camera</b> below for instant zero-lag video, or open the <b>Photo Analyzer</b> tab to inspect uploaded photos offline.</p>
+                    <p class="sm:hidden text-xs text-slate-400 mt-0.5">Tap <b>Start Camera</b> below.</p>
                 </div>
 
                 <!-- Live Top Banner -->
@@ -128,10 +163,18 @@
                         <p id="verdictSub" class="text-xs font-semibold mt-1 text-slate-200">For entertainment only</p>
                     </div>
                 </div>
-            </div>
 
+                <!-- Full screen / exit button -->
+                <button id="stageFullBtn" type="button" title="Full screen" aria-label="Full screen" class="absolute bottom-2 right-2 z-30 w-10 h-10 rounded-xl bg-slate-950/70 hover:bg-slate-900 border border-white/20 text-white flex items-center justify-center cursor-pointer backdrop-blur-sm">
+                    <svg id="stageFullIconOpen" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"></path></svg>
+                    <svg id="stageFullIconClose" class="hidden w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 6l12 12M18 6L6 18"></path></svg>
+                </button>
+            </div>
+        </div>
+
+        <section class="rounded-3xl bg-slate-950 border border-slate-800/90 p-3 sm:p-4 space-y-3 shadow-2xl">
             <!-- Main Action Controls -->
-            <div class="flex flex-wrap items-center justify-between gap-2">
+            <div id="actionBar" class="m-touch flex flex-wrap items-center justify-between gap-2">
                 <div class="flex flex-wrap items-center gap-2">
                     <button id="startBtn" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow cursor-pointer transition">▶ Start Camera</button>
                     <button id="stopBtn" type="button" disabled class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-40 text-white text-xs font-bold cursor-pointer transition">■ Stop</button>
@@ -140,10 +183,43 @@
                     <button id="soundBtn" type="button" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 hover:bg-slate-700 text-slate-200 text-xs font-semibold cursor-pointer transition">Sound: OFF</button>
                     <button id="snapshotBtn" type="button" disabled class="px-3.5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 disabled:opacity-40 text-white text-xs font-bold cursor-pointer transition">Snapshot</button>
                     <button id="recordBtn" type="button" disabled class="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-white text-xs font-bold cursor-pointer transition">● Record</button>
+                    <button id="flipCameraBtn" type="button" title="Switch between the front and back camera" class="hidden px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 hover:bg-slate-700 text-slate-200 text-xs font-semibold cursor-pointer transition">Flip Camera</button>
                 </div>
                 <select id="cameraSelect" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-200 min-w-[160px]">
                     <option value="">Default Camera</option>
                 </select>
+            </div>
+
+            <!-- v19: Camera Frame controls (shape, fit, size, pin, full screen) -->
+            <div id="frameBar" class="m-touch flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-slate-900/80 border border-slate-800 px-3 py-2">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 w-full sm:w-auto">Camera Frame</span>
+                <div class="flex items-center gap-1.5 flex-1 sm:flex-none min-w-0">
+                    <label for="frameShapeSelect" class="hidden sm:inline text-[10px] font-bold uppercase text-slate-500 shrink-0">Shape</label>
+                    <select id="frameShapeSelect" title="Shape of the camera frame" aria-label="Frame shape" class="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200">
+                        <option value="auto" selected>Auto (camera)</option>
+                        <option value="16:9">Wide 16:9</option>
+                        <option value="4:3">Classic 4:3</option>
+                        <option value="1:1">Square 1:1</option>
+                        <option value="3:4">Tall 3:4</option>
+                        <option value="9:16">Tall 9:16</option>
+                    </select>
+                </div>
+                <div class="flex items-center gap-1.5 flex-1 sm:flex-none min-w-0">
+                    <label for="frameFitSelect" class="hidden sm:inline text-[10px] font-bold uppercase text-slate-500 shrink-0">Picture</label>
+                    <select id="frameFitSelect" title="Fill the frame (edges may be cut) or fit the whole picture inside it" aria-label="Picture fit" class="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200">
+                        <option value="cover" selected>Fill (crop)</option>
+                        <option value="contain">Fit (no crop)</option>
+                    </select>
+                </div>
+                <div class="flex items-center gap-2 flex-1 basis-full sm:basis-auto min-w-[180px]">
+                    <label for="frameSizeSlider" class="text-[10px] font-bold uppercase text-slate-500 shrink-0">Size</label>
+                    <input id="frameSizeSlider" type="range" min="30" max="100" step="5" value="75" class="flex-1 min-w-0 h-6">
+                    <span id="frameSizeVal" class="px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 text-[11px] font-mono font-bold w-12 text-center">75%</span>
+                </div>
+                <div class="flex items-center gap-2 flex-1 basis-full sm:basis-auto sm:flex-none">
+                    <button id="framePinBtn" type="button" title="Keep the camera on top of the screen while you scroll" class="flex-1 sm:flex-none px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 text-xs font-semibold cursor-pointer transition">Pin on Top: OFF</button>
+                    <button id="frameFullBtn" type="button" class="flex-1 sm:flex-none px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 hover:bg-slate-700 text-slate-200 text-xs font-semibold cursor-pointer transition">Full Screen</button>
+                </div>
             </div>
 
             <!-- Confidence + Live Stat Cards -->
@@ -197,7 +273,7 @@
         </section>
 
         <!-- Quick Presets & Speed Bar -->
-        <section class="rounded-2xl bg-slate-950 border border-slate-800/90 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3">
+        <section class="m-touch rounded-2xl bg-slate-950 border border-slate-800/90 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3">
             <div class="flex flex-wrap items-center gap-2">
                 <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Quick Presets:</span>
                 <button id="presetAllOffBtn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 cursor-pointer">All Off (Camera Only)</button>
@@ -225,7 +301,7 @@
         </section>
 
         <!-- Main Navigation Tabs -->
-        <nav class="grid grid-cols-2 sm:grid-cols-5 gap-1.5 p-1.5 rounded-2xl bg-slate-950 border border-slate-800">
+        <nav class="m-touch grid grid-cols-2 sm:grid-cols-5 gap-1.5 p-1.5 rounded-2xl bg-slate-950 border border-slate-800">
             <button type="button" data-tab="tab-ai" class="studio-tab-btn py-2.5 px-3 rounded-xl text-xs font-bold bg-indigo-600 text-white shadow cursor-pointer transition">AI, Face ID &amp; Log</button>
             <button type="button" data-tab="tab-photo" class="studio-tab-btn py-2.5 px-3 rounded-xl text-xs font-semibold text-slate-400 hover:text-white cursor-pointer transition">Photo Analyzer</button>
             <button type="button" data-tab="tab-lie" class="studio-tab-btn py-2.5 px-3 rounded-xl text-xs font-semibold text-slate-400 hover:text-white cursor-pointer transition">Lie Detector</button>
@@ -937,8 +1013,12 @@
                 PROFILES_FALLBACK: 'camera_studio_face_profiles_v1',
                 LAUGH_BEST: 'camera_studio_laugh_best_v1',
                 BLINK_BEST: 'camera_studio_blink_best_v1',
-                STARTUP_DEFAULTS: 'camera_studio_desktop_defaults_v2'
+                STARTUP_DEFAULTS: 'camera_studio_desktop_defaults_v2',
+                FRAME_LAYOUT: 'camera_studio_frame_layout_v1'
             };
+
+            // v19: camera frame shapes (width / height). "auto" follows the real camera picture.
+            const FRAME_SHAPES = { 'auto': 0, '16:9': 16 / 9, '4:3': 4 / 3, '1:1': 1, '3:4': 3 / 4, '9:16': 9 / 16 };
 
             const PROFILE_PALETTE = [
                 { bg: '#d97706', border: '#fbbf24' },
@@ -1029,6 +1109,17 @@
             const snapshotBtn = el('snapshotBtn');
             const recordBtn = el('recordBtn');
             const cameraSelect = el('cameraSelect');
+            const stageDock = el('stageDock');
+            const stageFullBtn = el('stageFullBtn');
+            const stageFullIconOpen = el('stageFullIconOpen');
+            const stageFullIconClose = el('stageFullIconClose');
+            const flipCameraBtn = el('flipCameraBtn');
+            const frameShapeSelect = el('frameShapeSelect');
+            const frameFitSelect = el('frameFitSelect');
+            const frameSizeSlider = el('frameSizeSlider');
+            const frameSizeVal = el('frameSizeVal');
+            const framePinBtn = el('framePinBtn');
+            const frameFullBtn = el('frameFullBtn');
 
             const confidenceSlider = el('confidenceSlider');
             const confidenceValue = el('confidenceValue');
@@ -1281,6 +1372,17 @@
 
             let isDetectionEnabled = false;
             let isMirrored = false;
+            // v19 camera frame layout (remembered per device). Phones start with a full-width frame pinned on top.
+            const isPhoneLike = window.innerWidth <= 640 ||
+                (Boolean(window.matchMedia) && window.matchMedia('(pointer: coarse)').matches && window.innerHeight <= 640);
+            let frameShape = 'auto';
+            let frameFit = 'cover';
+            let frameSizePct = isPhoneLike ? 100 : 75;
+            let isFramePinned = isPhoneLike;
+            let isStageFull = false;
+            let preferredFacing = 'user';
+            let wakeLockSentinel = null;
+            let wakeLockPending = false;
             let isSoundAlertEnabled = false;
             let confidenceThreshold = 0.50;
 
@@ -2631,6 +2733,7 @@
                         cameraSelect.appendChild(opt);
                     });
                     if (prev && cams.some(c => c.deviceId === prev)) cameraSelect.value = prev;
+                    flipCameraBtn.classList.toggle('hidden', cams.length < 2 && !isPhoneLike);
                 } catch (_) {}
             }
 
@@ -2646,7 +2749,95 @@
                 }
             }
 
-            async function startCamera(deviceId = '') {
+            // ---- v19: camera frame layout (shape / fit / size / pin / full screen) ----
+            function getStageAspect() {
+                const fixed = FRAME_SHAPES[frameShape];
+                if (fixed) return fixed;
+                const vw = videoEl.videoWidth, vh = videoEl.videoHeight;
+                return (currentStream && vw > 0 && vh > 0) ? clamp(vw / vh, 0.42, 2.4) : 16 / 9;
+            }
+
+            function applyStageLayout(save) {
+                cameraStage.style.setProperty('--stage-ar', getStageAspect().toFixed(4));
+                cameraStage.style.setProperty('--stage-scale', (frameSizePct / 100).toFixed(2));
+                cameraStage.style.setProperty('--stage-maxvh', isFramePinned ? '50' : '85');
+                videoEl.style.objectFit = frameFit === 'contain' ? 'contain' : 'cover';
+                stageDock.classList.toggle('is-pinned', isFramePinned && !isStageFull);
+                stageDock.classList.toggle('is-full', isStageFull);
+                document.body.classList.toggle('stage-full-open', isStageFull);
+
+                frameShapeSelect.value = frameShape; frameFitSelect.value = frameFit;
+                frameSizeSlider.value = String(frameSizePct); frameSizeVal.textContent = `${frameSizePct}%`;
+                framePinBtn.textContent = isFramePinned ? 'Pin on Top: ON' : 'Pin on Top: OFF';
+                framePinBtn.classList.toggle('bg-indigo-600', isFramePinned); framePinBtn.classList.toggle('border-indigo-400', isFramePinned);
+                framePinBtn.classList.toggle('text-white', isFramePinned);
+                framePinBtn.classList.toggle('bg-slate-800', !isFramePinned); framePinBtn.classList.toggle('border-slate-700', !isFramePinned);
+                stageFullIconOpen.classList.toggle('hidden', isStageFull); stageFullIconClose.classList.toggle('hidden', !isStageFull);
+                stageFullBtn.title = isStageFull ? 'Exit full screen' : 'Full screen';
+                stageFullBtn.setAttribute('aria-label', stageFullBtn.title);
+
+                if (save) {
+                    try { localStorage.setItem(STORAGE_KEYS.FRAME_LAYOUT, JSON.stringify({ frameShape, frameFit, frameSizePct, isFramePinned })); } catch (_) {}
+                }
+                lastCanvasSyncPerf = performance.now(); syncCanvasSizes(); redrawCurrentOverlay();
+            }
+
+            function loadFrameLayout() {
+                try {
+                    const cfg = JSON.parse(localStorage.getItem(STORAGE_KEYS.FRAME_LAYOUT) || 'null');
+                    if (!cfg) return;
+                    if (Object.prototype.hasOwnProperty.call(FRAME_SHAPES, cfg.frameShape)) frameShape = cfg.frameShape;
+                    if (cfg.frameFit === 'cover' || cfg.frameFit === 'contain') frameFit = cfg.frameFit;
+                    if (typeof cfg.frameSizePct === 'number' && Number.isFinite(cfg.frameSizePct)) frameSizePct = clamp(Math.round(cfg.frameSizePct), 30, 100);
+                    if (typeof cfg.isFramePinned === 'boolean') isFramePinned = cfg.isFramePinned;
+                } catch (_) {}
+            }
+
+            function setStageFull(on) {
+                isStageFull = Boolean(on);
+                applyStageLayout(false);
+                // Also ask the browser to hide its own bars where it can (not on iPhone — the page view still fills the screen there)
+                try {
+                    const root = document.documentElement;
+                    if (isStageFull && root.requestFullscreen && !document.fullscreenElement) {
+                        const p = root.requestFullscreen(); if (p && p.catch) p.catch(() => {});
+                    } else if (!isStageFull && document.fullscreenElement && document.exitFullscreen) {
+                        const p = document.exitFullscreen(); if (p && p.catch) p.catch(() => {});
+                    }
+                } catch (_) {}
+            }
+
+            // Keep the phone screen awake while the camera is live
+            async function requestWakeLock() {
+                if (!('wakeLock' in navigator) || wakeLockSentinel || wakeLockPending || !currentStream || document.hidden) return;
+                wakeLockPending = true;
+                try {
+                    const lock = await navigator.wakeLock.request('screen');
+                    if (!currentStream) { try { lock.release(); } catch (_) {} }
+                    else { wakeLockSentinel = lock; lock.addEventListener('release', () => { if (wakeLockSentinel === lock) wakeLockSentinel = null; }); }
+                } catch (_) {}
+                wakeLockPending = false;
+            }
+            function releaseWakeLock() {
+                const lock = wakeLockSentinel; wakeLockSentinel = null;
+                try { if (lock) lock.release(); } catch (_) {}
+            }
+
+            // Front <-> back camera on phones; on a computer with several cameras it steps to the next one
+            async function flipCamera() {
+                const track = currentStream ? currentStream.getVideoTracks()[0] : null;
+                const cur = (track && track.getSettings) ? track.getSettings() : {};
+                const knowsFacing = cur.facingMode === 'user' || cur.facingMode === 'environment';
+                if (currentStream && !knowsFacing && cameraSelect.options.length > 1) {
+                    cameraSelect.selectedIndex = (cameraSelect.selectedIndex + 1) % cameraSelect.options.length;
+                    return startCamera(cameraSelect.value);
+                }
+                preferredFacing = (knowsFacing ? cur.facingMode : preferredFacing) === 'user' ? 'environment' : 'user';
+                await startCamera('', preferredFacing);
+                showToast(preferredFacing === 'user' ? 'Front camera' : 'Back camera', 'info');
+            }
+
+            async function startCamera(deviceId = '', facing = '') {
                 hideError();
                 if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
                     showError('Camera Unavailable', 'Your browser does not support webcam access on this URL. Use HTTPS or localhost.');
@@ -2658,7 +2849,7 @@
                     try {
                         const constraints = deviceId
                             ? { audio: false, video: { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } } }
-                            : { audio: false, video: { width: { ideal: 1280 }, height: { ideal: 720 } } };
+                            : { audio: false, video: { facingMode: { ideal: facing || preferredFacing }, width: { ideal: 1280 }, height: { ideal: 720 } } };
                         stream = await navigator.mediaDevices.getUserMedia(constraints);
                     } catch (_) {
                         stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
@@ -2667,6 +2858,12 @@
                     videoEl.srcObject = stream;
                     videoEl.classList.remove('hidden');
                     await videoEl.play();
+                    // Phones can take the camera away (another app, a call): go back to a clean "offline" state
+                    const liveVideoTrack = stream.getVideoTracks()[0];
+                    if (liveVideoTrack) liveVideoTrack.addEventListener('ended', () => {
+                        if (currentStream !== stream) return;
+                        stopCamera(); showToast('The device stopped the camera. Press Start Camera again.', 'warn');
+                    });
 
                     cameraPlaceholder.classList.add('hidden');
                     detectionBanner.classList.remove('hidden');
@@ -2674,7 +2871,7 @@
                     cameraStatusText.textContent = 'LIVE';
                     startBtn.disabled = true; stopBtn.disabled = false; snapshotBtn.disabled = false; recordBtn.disabled = false;
 
-                    applyCameraEnhancement(); syncCanvasSizes(); await populateCameraList();
+                    applyCameraEnhancement(); applyStageLayout(false); requestWakeLock(); await populateCameraList();
                     try {
                         const liveTrack = stream.getVideoTracks()[0], liveId = liveTrack && liveTrack.getSettings ? liveTrack.getSettings().deviceId : '';
                         if (liveId && Array.from(cameraSelect.options).some(o => o.value === liveId)) cameraSelect.value = liveId;
@@ -2713,6 +2910,7 @@
                 updateDetectionUI([], [], []);
                 updateLiveMoodPillBars(null, null);
                 setFaceIdDebug(isFaceRecogEnabled ? 'Camera Offline' : 'Face ID Standby', '', 'slate');
+                releaseWakeLock(); applyStageLayout(false);
             }
 
             // =========================================================================
@@ -3206,8 +3404,10 @@
             function getCoordinateMapper(targetW, targetH, useCoverFit) {
                 const srcW = Math.max(1, lastDetWidth), srcH = Math.max(1, lastDetHeight);
                 if (!useCoverFit) return { scaleX: targetW / srcW, scaleY: targetH / srcH, offsetX: 0, offsetY: 0 };
+                // v19: "Fill" crops the picture to the frame (cover), "Fit" shows all of it with bars (contain)
                 let scale, offsetX = 0, offsetY = 0;
-                if ((targetW / targetH) > (srcW / srcH)) { scale = targetW / srcW; offsetY = (targetH - srcH * scale) / 2; }
+                const frameIsWider = (targetW / targetH) > (srcW / srcH), fill = frameFit !== 'contain';
+                if (frameIsWider === fill) { scale = targetW / srcW; offsetY = (targetH - srcH * scale) / 2; }
                 else { scale = targetH / srcH; offsetX = (targetW - srcW * scale) / 2; }
                 return { scaleX: scale, scaleY: scale, offsetX, offsetY };
             }
@@ -4854,11 +5054,32 @@
             snapshotBtn.addEventListener('click', () => takeSnapshot());
             recordBtn.addEventListener('click', () => (isRecording ? stopRecording() : startRecording()));
             cameraSelect.addEventListener('change', safe(e => { if (currentStream) return startCamera(e.target.value); }));
+            flipCameraBtn.addEventListener('click', safe(() => flipCamera()));
+
+            // v19: camera frame controls
+            frameShapeSelect.addEventListener('change', e => {
+                frameShape = Object.prototype.hasOwnProperty.call(FRAME_SHAPES, e.target.value) ? e.target.value : 'auto';
+                applyStageLayout(true);
+            });
+            frameFitSelect.addEventListener('change', e => { frameFit = e.target.value === 'contain' ? 'contain' : 'cover'; applyStageLayout(true); });
+            frameSizeSlider.addEventListener('input', e => { frameSizePct = clamp(Math.round(Number(e.target.value) || 100), 30, 100); applyStageLayout(true); });
+            framePinBtn.addEventListener('click', () => { isFramePinned = !isFramePinned; applyStageLayout(true); });
+            frameFullBtn.addEventListener('click', () => setStageFull(true));
+            stageFullBtn.addEventListener('click', () => setStageFull(!isStageFull));
+            document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && isStageFull) setStageFull(false); });
+            // The camera picture changes shape when a phone is turned: follow it
+            videoEl.addEventListener('resize', () => { forceRedetect = true; applyStageLayout(false); });
+            videoEl.addEventListener('loadedmetadata', () => applyStageLayout(false));
+            document.addEventListener('visibilitychange', () => { if (!document.hidden && currentStream) requestWakeLock(); });
             confidenceSlider.addEventListener('input', e => { confidenceThreshold = Number(e.target.value) / 100; confidenceValue.textContent = `${e.target.value}%`; });
 
             mediaModalCloseBtn.addEventListener('click', closeMediaModal);
             mediaModal.addEventListener('click', e => { if (e.target === mediaModal) closeMediaModal(); });
-            document.addEventListener('keydown', e => { if (e.key === 'Escape' && !mediaModal.classList.contains('hidden')) closeMediaModal(); });
+            document.addEventListener('keydown', e => {
+                if (e.key !== 'Escape') return;
+                if (!mediaModal.classList.contains('hidden')) closeMediaModal();
+                else if (isStageFull) setStageFull(false);
+            });
 
             presetAllOffBtn.addEventListener('click', () => { applyPreset('all_off'); updateDetectionUI([], [], []); });
             presetFaceIdBtn.addEventListener('click', () => applyPreset('face_id'));
@@ -5274,6 +5495,9 @@
                 laughGameBest.textContent = `${laughGameBestScore.toFixed(1)}s`;
                 blinkGameBest.textContent = `${blinkGameBestScore.toFixed(1)}s`;
                 loadStartupDefaults();
+                loadFrameLayout();
+                applyStageLayout(false);
+                if (isPhoneLike) flipCameraBtn.classList.remove('hidden');
                 renderMoodToggleGrid();
                 syncTogglesFromState();
                 applyCameraEnhancement();
@@ -5284,7 +5508,7 @@
                 try { await loadProfiles(); } catch (err) { console.warn('Could not load face profiles:', err); }
                 renderEnrolledProfiles();
                 updateRestingBaselineStatusLabel(null);
-                syncCanvasSizes();
+                applyStageLayout(false);
                 drawPolygraphGraph();
                 populateCameraList();
             })().catch(err => {
