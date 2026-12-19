@@ -63,6 +63,7 @@ function switchTab(tabId) {
     if (tabId === 'tab-lie') drawPolygraphGraph();
     if (tabId === 'tab-photo' && lastPhotoAnalysis) drawPhotoOverlay();
     mobileOnTabChange(tabId);      // js/mobile.js: keeps the phone's bottom bar in step
+    wideOnTabChange(tabId);        // js/wide.js: the Photo Analyzer gets more room on a wide screen
 }
 
 function ensureAudioCtx() {

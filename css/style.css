@@ -93,3 +93,57 @@ body.m-phone .m-expert-btn {
     border-radius: 12px; background: #0f172a; border: 1px dashed #334155; color: #cbd5e1; font-size: 12px; font-weight: 600;
 }
 body.m-phone [data-expert]:not(.m-show) { display: none !important; }
+
+/* ---- v33: wide-screen columns. js/wide.js puts "w-cols" + "w-two" or "w-three" on <body> (1280 px / 1600 px and wider). ---- */
+/* The page itself still scrolls (the cheapest way for the browser, same speed as the classic page: columns that each had
+   their own scroll bar cost about 5 FPS). The header, the camera column, the saved-people column and the tab bar stay in
+   view while the rest moves. Nothing below is active on a narrower screen. */
+:root { --wide-top: 64px; }      /* height of the header; js/wide.js keeps it right */
+#wideGrid { display: none; }
+body.w-cols #appRoot { max-width: none; padding: 0 20px 24px; }
+body.w-cols #appRoot > * { margin-top: 0 !important; }
+body.w-cols #appRoot > header { position: sticky; top: 0; z-index: 40; padding: 12px 0; background: #060913; }
+body.w-cols #errorBox { margin-bottom: 12px; }
+body.w-cols #wideGrid { display: grid; gap: 16px; align-items: start; }
+body.w-two #wideGrid { grid-template-columns: minmax(420px, 5fr) minmax(0, 7fr); }
+body.w-three #wideGrid { grid-template-columns: minmax(380px, 1fr) minmax(480px, 1.2fr) minmax(380px, 1fr); }
+body.w-three.w-photo #wideGrid { grid-template-columns: minmax(420px, 4fr) minmax(0, 8fr); }
+body.w-two #widePeople, body.w-three.w-photo #widePeople { display: none; }
+.wide-col { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.wide-col > * { margin-top: 0 !important; flex-shrink: 0; }
+#wideCam, #widePeople {
+    position: sticky; top: var(--wide-top); overflow-y: auto; padding: 0 6px 12px 0;
+    max-height: calc(100vh - var(--wide-top) - 8px); max-height: calc(100dvh - var(--wide-top) - 8px);
+}
+body.stage-full-open #wideCam { z-index: 45; }      /* full screen: the picture goes over the header */
+#wideMain #tabsNav { position: sticky; top: var(--wide-top); z-index: 25; box-shadow: 0 10px 14px -10px rgba(0, 0, 0, 0.95); }
+/* the camera column: the picture fills the column, "Size" and "Pin on Top" have no job here */
+#wideCam #cameraStage { --stage-scale: 1 !important; --stage-maxvh: 46 !important; }
+/* the picture stays at the top of its column while the buttons under it scroll */
+#wideCam #stageDock:not(.is-full) { position: sticky; top: 0; z-index: 30; padding: 0 0 8px; background: #060913; box-shadow: none; }
+#wideCam #framePinBtn, #wideCam #frameBar > div:has(#frameSizeSlider) { display: none; }
+#wideCam [class~="lg:grid-cols-12"] { grid-template-columns: minmax(0, 1fr) !important; }
+#wideCam [class*="lg:col-span-"] { grid-column: auto !important; }
+#wideCam [class~="lg:grid-cols-5"] { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)) !important; }
+/* the other columns: the boxes inside arrange themselves by the width of the column, not of the screen */
+#widePeople, #wideMain { container-type: inline-size; }
+@container (max-width: 1000px) {
+    [class~="lg:grid-cols-12"] { grid-template-columns: minmax(0, 1fr) !important; }
+    [class*="lg:col-span-"] { grid-column: auto !important; }
+    [class~="xl:grid-cols-8"], [class~="lg:grid-cols-7"] { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)) !important; }
+    [class~="lg:grid-cols-6"] { grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)) !important; }
+    [class~="lg:grid-cols-5"] { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)) !important; }
+    [class~="lg:grid-cols-4"], [class~="lg:grid-cols-3"] { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)) !important; }
+}
+@container (max-width: 700px) {
+    [class~="md:grid-cols-2"] { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)) !important; }
+    [class~="md:grid-cols-3"] { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)) !important; }
+    [class~="md:grid-cols-4"] { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)) !important; }
+    [class~="md:grid-cols-7"] { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)) !important; }
+}
+@container (max-width: 520px) {
+    [class~="sm:grid-cols-6"]:not([class*="md:grid-cols-"]):not([class*="lg:grid-cols-"]),
+    [class~="sm:grid-cols-5"]:not([class*="md:grid-cols-"]):not([class*="lg:grid-cols-"]) { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)) !important; }
+    [class~="sm:grid-cols-4"]:not([class*="md:grid-cols-"]):not([class*="lg:grid-cols-"]),
+    [class~="sm:grid-cols-3"]:not([class*="md:grid-cols-"]):not([class*="lg:grid-cols-"]) { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+}

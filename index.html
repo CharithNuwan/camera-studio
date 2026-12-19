@@ -120,6 +120,7 @@
                 <span id="modelsLoadedBadge" class="px-2.5 py-1 rounded-full bg-slate-900 border border-slate-800 font-mono font-semibold text-emerald-300">Models: 0/8</span>
                 <span id="fpsBadge" class="px-2.5 py-1 rounded-full bg-slate-900 border border-slate-800 font-mono font-semibold text-cyan-300">-- FPS</span>
                 <span id="aiStatusBadge" class="hidden px-2.5 py-1 rounded-full bg-amber-500/20 border border-amber-500/40 font-bold text-amber-200 animate-pulse">Loading...</span>
+                <button id="wideToggleBtn" type="button" title="Wide screens: columns with the camera always in view, or the classic one-column page" class="hidden px-2.5 py-1 rounded-full bg-slate-900 hover:bg-slate-800 border border-slate-700 font-semibold text-slate-200 cursor-pointer">▥ Layout: Columns</button>
                 <button id="helpBtn" type="button" title="How to use every feature" class="px-2.5 py-1 rounded-full bg-indigo-600 hover:bg-indigo-500 border border-indigo-400/50 font-bold text-white cursor-pointer">❓ Guide</button>
                 <span id="cloudUserChip" class="hidden inline-flex items-center gap-2 pl-2.5 pr-1 py-0.5 rounded-full bg-slate-900 border border-sky-500/40 font-bold text-sky-200">
                     <span id="cloudUserChipName"></span>
@@ -135,6 +136,13 @@
                 <p id="errorMessage" class="text-xs text-rose-100/90 mt-0.5"></p>
             </div>
             <button id="errorDismissBtn" type="button" class="px-2.5 py-1 rounded-lg bg-rose-900 text-rose-100 text-xs font-bold cursor-pointer">Dismiss</button>
+        </div>
+
+        <!-- Wide screens only: column holders. js/wide.js moves the blocks in here (and back). -->
+        <div id="wideGrid">
+            <div id="widePeople" class="wide-col thin-scroll"></div>
+            <div id="wideCam" class="wide-col thin-scroll"></div>
+            <div id="wideMain" class="wide-col thin-scroll"></div>
         </div>
 
         <!-- Live Camera Stage (v19: sits in its own dock so it can be pinned on top or shown full screen) -->
@@ -193,7 +201,7 @@
             </div>
         </div>
 
-        <section class="rounded-3xl bg-slate-950 border border-slate-800/90 p-3 sm:p-4 space-y-3 shadow-2xl">
+        <section id="camControls" class="rounded-3xl bg-slate-950 border border-slate-800/90 p-3 sm:p-4 space-y-3 shadow-2xl">
             <!-- Main Action Controls -->
             <div id="actionBar" class="m-touch flex flex-wrap items-center justify-between gap-2">
                 <div class="flex flex-wrap items-center gap-2">
@@ -294,7 +302,7 @@
         </section>
 
         <!-- Quick Presets & Speed Bar -->
-        <section data-mpage="live" class="m-touch rounded-2xl bg-slate-950 border border-slate-800/90 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3">
+        <section id="presetBar" data-mpage="live" class="m-touch rounded-2xl bg-slate-950 border border-slate-800/90 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3">
             <div class="flex flex-wrap items-center gap-2">
                 <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Quick Presets:</span>
                 <button id="presetAllOffBtn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 cursor-pointer">All Off (Camera Only)</button>
@@ -331,7 +339,7 @@
         </nav>
 
         <!-- Main Navigation Tabs -->
-        <nav class="m-desk-only m-touch grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5 p-1.5 rounded-2xl bg-slate-950 border border-slate-800">
+        <nav id="tabsNav" class="m-desk-only m-touch grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5 p-1.5 rounded-2xl bg-slate-950 border border-slate-800">
             <button type="button" data-tab="tab-ai" class="studio-tab-btn py-2.5 px-3 rounded-xl text-xs font-bold bg-indigo-600 text-white shadow cursor-pointer transition">AI, Face ID &amp; Log</button>
             <button type="button" data-tab="tab-photo" class="studio-tab-btn py-2.5 px-3 rounded-xl text-xs font-semibold text-slate-400 hover:text-white cursor-pointer transition">Photo Analyzer</button>
             <button type="button" data-tab="tab-lie" class="studio-tab-btn py-2.5 px-3 rounded-xl text-xs font-semibold text-slate-400 hover:text-white cursor-pointer transition">Lie Detector</button>
@@ -346,7 +354,7 @@
         <section id="tab-ai" class="tab-panel space-y-4">
 
             <!-- 5 Core Live Detection Switches -->
-            <div data-mpage="live" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+            <div id="coreSwitches" data-mpage="live" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
                 <label for="fullBodyToggle" class="flex items-center justify-between p-3.5 rounded-2xl bg-slate-950 border border-slate-800 cursor-pointer hover:border-slate-700">
                     <div>
                         <p class="text-xs font-bold text-white">Full-Body Person</p>
@@ -555,7 +563,7 @@
             </div>
 
             <!-- Personal Face ID Panel -->
-            <div data-mpage="people" class="rounded-2xl bg-slate-950 border border-indigo-500/30 p-4 space-y-4">
+            <div id="faceIdPanel" data-mpage="people" class="rounded-2xl bg-slate-950 border border-indigo-500/30 p-4 space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-3">
                     <div>
                         <div class="flex items-center gap-2 flex-wrap">
@@ -1324,6 +1332,7 @@
     <script src="js/events.js"></script>
     <script src="js/people.js"></script>
     <script src="js/help.js"></script>
+    <script src="js/wide.js"></script>
     <script src="js/mobile.js"></script>
     <script src="js/cloud.js"></script>
     <script src="js/main.js"></script>

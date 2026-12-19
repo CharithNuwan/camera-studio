@@ -33,6 +33,15 @@ On a screen 640 px wide or less, `js/mobile.js` puts the class `m-phone` on the 
 - **Expert settings**: a block marked `data-expert="Label"` sits behind a "⚙ Label" button.
 - A new box for the first tab needs a `data-mpage` mark, or it shows on every phone page.
 
+## Wide-screen layout
+
+On a window 1280 px wide or more, `js/wide.js` turns the page into columns so the camera stays in view while the settings scroll: **two columns** (camera | everything else) from 1280 px, **three columns** (saved people | camera in the middle | everything else) from 1600 px. Below 1280 px nothing changes, and the phone layout is separate.
+
+- It is still one page. The blocks (`stageDock`, `camControls`, `presetBar`, `coreSwitches`, `faceIdPanel`, the tab bar and the tabs) are moved into the holders in `#wideGrid` and moved back to their exact old places when the window gets smaller or the user picks **Layout: Classic** (button in the top bar, remembered in `camera_studio_wide_v1`).
+- The page keeps its normal scrolling; the header, the camera column, the people column and the tab bar are sticky. Do not give the columns their own scroll bars for the long content: on an Intel UHD 620 that cost about 5 FPS (measured), while this way is as fast as the classic page.
+- The style rules are at the end of `css/style.css` (`w-cols`, `w-two`, `w-three`, `w-photo` on the body). Boxes inside the people and main columns arrange themselves by the width of their column (container queries), not of the screen. The camera column must not become a container: that would trap the full-screen picture inside it.
+- In the Photo Analyzer tab the people column makes way, so the photo has room.
+
 ## Cloud account
 
 On the Vercel site the app opens with a login screen. A device stays signed in until "Sign out" is pressed (header, or Face ID panel → Cloud Account). From a local file or localhost there is no cloud, so the app opens without the login screen.
