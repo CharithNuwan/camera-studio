@@ -29,6 +29,7 @@ const cloudStatusBadge = el('cloudStatusBadge'), cloudStatusText = el('cloudStat
 const cloudLoginForm = el('cloudLoginForm'), cloudUserInput = el('cloudUserInput'), cloudPassInput = el('cloudPassInput'), cloudLoginBtn = el('cloudLoginBtn');
 const cloudSignedInRow = el('cloudSignedInRow'), cloudSyncBtn = el('cloudSyncBtn'), cloudPasswordBtn = el('cloudPasswordBtn'), cloudLogoutBtn = el('cloudLogoutBtn');
 const cloudGate = el('cloudGate'), cloudGateForm = el('cloudGateForm'), cloudGateUser = el('cloudGateUser'), cloudGatePass = el('cloudGatePass'), cloudGateBtn = el('cloudGateBtn'), cloudGateStatus = el('cloudGateStatus');
+const cloudPasswordForm = el('cloudPasswordForm'), cloudOldPass = el('cloudOldPass'), cloudNewPass = el('cloudNewPass'), cloudNewPass2 = el('cloudNewPass2'), cloudShowPass = el('cloudShowPass'), cloudPasswordSaveBtn = el('cloudPasswordSaveBtn'), cloudPasswordCancelBtn = el('cloudPasswordCancelBtn'), cloudPasswordMsg = el('cloudPasswordMsg');
 const cloudUserChip = el('cloudUserChip'), cloudUserChipName = el('cloudUserChipName'), cloudHeaderLogoutBtn = el('cloudHeaderLogoutBtn');
 
 // token: the sign-in | etag: the cloud version this browser last saw | names: who was in it |
@@ -51,6 +52,7 @@ function cloudSetStatus(text, tone) {
     const signedIn = !!cloudState.token;
     cloudLoginForm.classList.toggle('hidden', signedIn);
     cloudSignedInRow.classList.toggle('hidden', !signedIn);
+    if (!signedIn) cloudPasswordForm.classList.add('hidden');
     cloudStatusBadge.textContent = signedIn ? `Signed in: ${cloudState.username}` : 'Not signed in';
     cloudStatusBadge.className = `px-2 py-0.5 rounded-full border text-[10px] font-bold ${signedIn ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300' : 'bg-slate-800 border-slate-700 text-slate-300'}`;
     cloudStatusText.textContent = text || (signedIn ? '' : 'Sign in to keep your saved people in the cloud and get them on every device.');
@@ -333,19 +335,42 @@ async function cloudSignOut() {
 }
 cloudLogoutBtn.addEventListener('click', cloudSignOut);
 cloudHeaderLogoutBtn.addEventListener('click', cloudSignOut);
-cloudPasswordBtn.addEventListener('click', async () => {
-    const oldPassword = window.prompt('Current password:'); if (!oldPassword) return;
-    const newPassword = window.prompt(`New password (${CLOUD_STRONG_PASSWORD} letters or more - it also protects the encryption):`); if (!newPassword) return;
-    if (newPassword.length < CLOUD_STRONG_PASSWORD) { cloudSetStatus(`The new password needs ${CLOUD_STRONG_PASSWORD} letters or more.`, 'bad'); return; }
-    if (window.prompt('Type the new password again:') !== newPassword) { cloudSetStatus('The two new passwords are not the same. Nothing was changed.', 'bad'); return; }
-    cloudSetStatus('Changing the password…');
+// ---- change password: a form in the panel, with its own clear message ----
+const CLOUD_PASSWORD_NOTE = 'If you forget the new password, the cloud copy cannot be opened. Write it down somewhere safe.';
+function cloudPasswordSay(text, tone) {
+    cloudPasswordMsg.textContent = text;
+    cloudPasswordMsg.className = `text-[11px] ${tone === 'bad' ? 'text-rose-300 font-semibold' : (tone === 'good' ? 'text-emerald-300 font-semibold' : 'text-slate-400')}`;
+}
+function cloudPasswordFormShow(show) {
+    cloudPasswordForm.classList.toggle('hidden', !show);
+    cloudOldPass.value = cloudNewPass.value = cloudNewPass2.value = '';
+    cloudShowPass.checked = false; cloudOldPass.type = cloudNewPass.type = cloudNewPass2.type = 'password';
+    cloudPasswordSay(CLOUD_PASSWORD_NOTE);
+    if (show) cloudOldPass.focus();
+}
+cloudPasswordBtn.addEventListener('click', () => cloudPasswordFormShow(cloudPasswordForm.classList.contains('hidden')));
+cloudPasswordCancelBtn.addEventListener('click', () => cloudPasswordFormShow(false));
+cloudShowPass.addEventListener('change', () => { cloudOldPass.type = cloudNewPass.type = cloudNewPass2.type = cloudShowPass.checked ? 'text' : 'password'; });
+cloudPasswordForm.addEventListener('submit', async e => {
+    e.preventDefault();
+    const oldPassword = cloudOldPass.value, newPassword = cloudNewPass.value;
+    if (!oldPassword || !newPassword || !cloudNewPass2.value) { cloudPasswordSay('Fill in all three boxes.', 'bad'); return; }
+    if (newPassword.length < CLOUD_STRONG_PASSWORD) { cloudPasswordSay(`NOT changed: the new password has ${newPassword.length} letters, it needs ${CLOUD_STRONG_PASSWORD} or more.`, 'bad'); return; }
+    if (cloudNewPass2.value !== newPassword) { cloudPasswordSay('NOT changed: the two new passwords are not the same.', 'bad'); return; }
+    if (newPassword === oldPassword) { cloudPasswordSay('NOT changed: the new password is the same as the current one.', 'bad'); return; }
+    cloudPasswordSaveBtn.disabled = true; cloudPasswordSay('Changing the password…');
     try {
         // the saved people keep their data key; only the lock on that key changes
         const oldKeys = await cloudDeriveKeys(cloudState.username, oldPassword), newKeys = await cloudDeriveKeys(cloudState.username, newPassword);
         const res = await cloudRequest('POST', 'password', { json: { oldPassword: oldKeys.loginKey, newPassword: newKeys.loginKey, wrappedKey: await cloudLockDataKey(newKeys.lockKey, cloudUnB64(cloudState.key)) } });
-        if (res.ok) { cloudState.weak = false; cloudStoreState(); cloudSetStatus('Password changed. Other devices must sign in again.', 'good'); showToast('Password changed.', 'success'); }
-        else cloudSetStatus(await cloudErrorText(res), 'bad');
-    } catch (err) { cloudSetStatus(err.message, 'bad'); }
+        if (res.status === 401) { cloudForgetSignIn(); cloudSetStatus('Please sign in again.', 'bad'); return; }
+        if (!res.ok) { cloudPasswordSay(`NOT changed: ${await cloudErrorText(res)}`, 'bad'); return; }
+        cloudState.weak = false; cloudStoreState();
+        cloudPasswordFormShow(false);
+        cloudSetStatus('✓ Password changed. Use the new password from now on. Other devices must sign in again.', 'good');
+        showToast('Password changed.', 'success');
+    } catch (err) { cloudPasswordSay(`NOT changed: ${err.message}`, 'bad'); }
+    finally { cloudPasswordSaveBtn.disabled = false; }
 });
 // Leaving the page or hiding the tab: waiting changes go up now
 document.addEventListener('visibilitychange', () => { if (document.hidden && cloudState.token && cloudState.dirty && !cloudBusy) cloudSync(false); });
