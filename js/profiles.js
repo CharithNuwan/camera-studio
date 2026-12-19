@@ -93,6 +93,27 @@ function trimProfileSamples(prof) {
     }
 }
 
+// Text typed by the user for a saved person (group, note): one line, cut to a sane length
+function cleanProfileText(v, max) { return (typeof v === 'string' ? v : '').replace(/\s+/g, ' ').trim().slice(0, max); }
+
+// Two saved entries of one person become one: "from" is added to "into" and removed from the list
+function joinProfiles(from, into) {
+    into.descriptors.push(...from.descriptors); into.samplesMeta.push(...from.samplesMeta);
+    trimProfileSamples(into);
+    if (!into.baselineEAR && from.baselineEAR) into.baselineEAR = from.baselineEAR;
+    if (!into.restingBaseline && from.restingBaseline) into.restingBaseline = from.restingBaseline;
+    if (!into.moodMemory && from.moodMemory) into.moodMemory = from.moodMemory;
+    if (!into.group && from.group) into.group = from.group;
+    if (!into.note && from.note) into.note = from.note;
+    into.enabled = true; into.updatedAt = new Date().toISOString();
+    recomputeProfileDerivedStats(into);
+    enrolledProfiles = enrolledProfiles.filter(p => p !== from);
+    moodLogMove(from.nameLower, into.name);      // js/moodlog.js: the mood history of both becomes one
+    // an earlier "wrong name" correction for this name is no longer wanted
+    liveTracks.forEach(t => { if (t.rejectedNames) t.rejectedNames.delete(into.nameLower); });
+    pendingNewFaces.forEach(c => c.rejected.delete(into.nameLower));
+}
+
 function normalizeProfile(p, idx = 0) {
     const descs = Array.isArray(p.descriptors) ? p.descriptors.filter(d => Array.isArray(d) && d.length === 128) : [];
     const meta = Array.isArray(p.samplesMeta) ? p.samplesMeta.slice(0, descs.length) : [];
@@ -109,6 +130,7 @@ function normalizeProfile(p, idx = 0) {
         baselineEAR: (typeof p.baselineEAR === 'number' && p.baselineEAR >= 0.19 && p.baselineEAR <= 0.42) ? p.baselineEAR : null,
         restingBaseline: (p.restingBaseline && typeof p.restingBaseline === 'object') ? p.restingBaseline : null,
         moodMemory: (p.moodMemory && typeof p.moodMemory === 'object' && p.moodMemory.v === 1 && p.moodMemory.angles) ? p.moodMemory : null,
+        group: cleanProfileText(p.group, 24), note: cleanProfileText(p.note, 200),      // v30: group and note
         updatedAt: p.updatedAt || new Date().toISOString()
     };
     recomputeProfileDerivedStats(prof);
@@ -166,7 +188,7 @@ async function saveProfiles() {
                 enrolledProfiles.forEach(p => store.put({
                     name: p.name, nameLower: p.nameLower, descriptors: p.descriptors, samplesMeta: p.samplesMeta,
                     enabled: p.enabled !== false, colorIdx: p.colorIdx, baselineEAR: p.baselineEAR,
-                    restingBaseline: p.restingBaseline || null, moodMemory: p.moodMemory || null, updatedAt: p.updatedAt
+                    restingBaseline: p.restingBaseline || null, moodMemory: p.moodMemory || null, group: p.group || '', note: p.note || '', updatedAt: p.updatedAt
                 }));
                 tx.oncomplete = () => resolve(true); tx.onerror = () => resolve(false);
             } catch (_) { resolve(false); }
@@ -175,7 +197,7 @@ async function saveProfiles() {
         try {
             localStorage.setItem(STORAGE_KEYS.PROFILES_FALLBACK, JSON.stringify(enrolledProfiles.map(p => ({
                 name: p.name, descriptors: p.descriptors, enabled: p.enabled !== false, colorIdx: p.colorIdx,
-                baselineEAR: p.baselineEAR, restingBaseline: p.restingBaseline || null, moodMemory: p.moodMemory || null, updatedAt: p.updatedAt
+                baselineEAR: p.baselineEAR, restingBaseline: p.restingBaseline || null, moodMemory: p.moodMemory || null, group: p.group || '', note: p.note || '', updatedAt: p.updatedAt
             }))));
         } catch (_) {}
     }

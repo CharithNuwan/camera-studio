@@ -66,14 +66,17 @@ function syncTogglesFromState() {
 function persistStartupDefaultsIfEnabled() {
     if (!saveStartupEnabled) return;
     try {
-        localStorage.setItem(STORAGE_KEYS.STARTUP_DEFAULTS, JSON.stringify({
+        const json = JSON.stringify({
             isFullBodyEnabled, isFaceBoxEnabled, isEyeTrackingEnabled, isMoodTrackingEnabled,
             isAgeGenderEnabled, isFaceRecogEnabled, isAutoEnrollUnknownEnabled, isAutoImproveProfilesEnabled,
             liveIdEngine, isShowMatchDistEnabled, isAutoLogEnabled, isLieMeterEnabled,
             isEnhanceEnabled, isTurboMode, isFaceRoiBoostEnabled, speedProfile,
             moodConfidenceFloor, moodEmaAlpha, moodHoldMs, moodSubtleBoost, isMoodCuesEnabled, isShowVibeOnBoxEnabled,
             isAdvancedVibeEnabled, isUseRestingBaselineEnabled, angleProfileV21: true, isMeshMoodEnabled, isMoodMemoryEnabled, saveStartupEnabled: true
-        }));
+        });
+        if (localStorage.getItem(STORAGE_KEYS.STARTUP_DEFAULTS) === json) return;
+        localStorage.setItem(STORAGE_KEYS.STARTUP_DEFAULTS, json);
+        cloudNoteSettingsChange();      // js/cloud.js: when signed in, the settings follow the login
     } catch (_) {}
 }
 

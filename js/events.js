@@ -77,7 +77,7 @@ speedProfileSelect.addEventListener('change', e => {
 saveStartupToggle.addEventListener('change', e => {
     saveStartupEnabled = e.target.checked;
     if (saveStartupEnabled) { persistStartupDefaultsIfEnabled(); showToast('Startup defaults saved!', 'success'); }
-    else { try { localStorage.removeItem(STORAGE_KEYS.STARTUP_DEFAULTS); } catch (_) {} showToast('Startup defaults cleared.', 'info'); }
+    else { try { localStorage.removeItem(STORAGE_KEYS.STARTUP_DEFAULTS); } catch (_) {} cloudNoteSettingsChange(); showToast('Startup defaults cleared.', 'info'); }
 });
 
 // 5 core live detection switches
@@ -224,22 +224,14 @@ const renameActiveProfile = safe(async () => {
     const target = enrolledProfiles.find(p => p !== prof && p.nameLower === newName.toLowerCase());
     if (target) {
         if (!window.confirm(`"${target.name}" already exists. Join "${prof.name}" into "${target.name}" (same person)?`)) return;
-        target.descriptors.push(...prof.descriptors); target.samplesMeta.push(...prof.samplesMeta);
-        trimProfileSamples(target);
-        if (!target.baselineEAR && prof.baselineEAR) target.baselineEAR = prof.baselineEAR;
-        if (!target.restingBaseline && prof.restingBaseline) target.restingBaseline = prof.restingBaseline;
-        target.enabled = true; target.updatedAt = new Date().toISOString();
-        recomputeProfileDerivedStats(target);
         const joinedName = prof.name;
-        enrolledProfiles = enrolledProfiles.filter(p => p !== prof);
-        // an earlier "wrong name" correction for this name is no longer wanted
-        liveTracks.forEach(t => { if (t.rejectedNames) t.rejectedNames.delete(target.nameLower); });
-        pendingNewFaces.forEach(c => c.rejected.delete(target.nameLower));
+        joinProfiles(prof, target);
         activeSampleManagerName = target.name;
         await saveProfiles(); invalidateTrackIdentities(); renderEnrolledProfiles(); rematchPhotoIfLoaded();
         showToast(`Joined ${joinedName} into ${target.name}.`, 'success');
         return;
     }
+    moodLogMove(prof.nameLower, newName);      // the mood history keeps following the person
     prof.name = newName; prof.nameLower = newName.toLowerCase(); prof.updatedAt = new Date().toISOString();
     activeSampleManagerName = newName;
     await saveProfiles(); invalidateTrackIdentities(); renderEnrolledProfiles(); rematchPhotoIfLoaded();
@@ -253,6 +245,7 @@ exportProfilesBtn.addEventListener('click', () => {
     const data = enrolledProfiles.map(p => ({
         name: p.name, enabled: p.enabled !== false, colorIdx: p.colorIdx, baselineEAR: p.baselineEAR,
         restingBaseline: p.restingBaseline || null, moodMemory: p.moodMemory || null,      // (mood memory: since v29)
+        group: p.group || '', note: p.note || '',
         descriptors: p.descriptors, samplesMeta: p.samplesMeta, updatedAt: p.updatedAt
     }));
     downloadBlob('face-id-profiles.json', new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
@@ -291,12 +284,14 @@ importProfilesInput.addEventListener('change', async e => {
                 if (typeof item.baselineEAR === 'number' && item.baselineEAR >= 0.19 && item.baselineEAR <= 0.42) existing.baselineEAR = item.baselineEAR;
                 if (item.restingBaseline && typeof item.restingBaseline === 'object') existing.restingBaseline = item.restingBaseline;
                 if (isMoodMemory(item.moodMemory)) existing.moodMemory = item.moodMemory;
+                if (typeof item.group === 'string') existing.group = cleanProfileText(item.group, 24);
+                if (typeof item.note === 'string') existing.note = cleanProfileText(item.note, 200);
                 existing.updatedAt = new Date().toISOString();
             } else {
                 enrolledProfiles.push(normalizeProfile({
                     name, descriptors: kept.map(p => p.vec), samplesMeta: kept.map(p => p.meta), enabled: item.enabled !== false,
                     colorIdx: enrolledProfiles.length, baselineEAR: item.baselineEAR, restingBaseline: item.restingBaseline,
-                    moodMemory: isMoodMemory(item.moodMemory) ? item.moodMemory : null,
+                    moodMemory: isMoodMemory(item.moodMemory) ? item.moodMemory : null, group: item.group, note: item.note,
                     updatedAt: typeof item.updatedAt === 'string' ? item.updatedAt : new Date().toISOString()
                 }, enrolledProfiles.length));
             }
@@ -324,11 +319,16 @@ multiPersonToggle.addEventListener('change', e => { isMultiPersonUnique = e.targ
 // v20: fixing a wrong name, and the "same person?" question for look-alikes
 faceIdWrongBtn.addEventListener('click', handleWrongNameButton);
 cameraStage.addEventListener('click', e => {
-    if (!isPickingWrongFace || e.target.closest('button')) return;
+    if (e.target.closest('button, input, select, label, a')) return;
     const tr = findTrackAtStagePoint(e.clientX, e.clientY);
-    if (!tr) { showToast('Tap right on a face box.', 'warn'); return; }
-    setPickWrongFaceMode(false); markTrackAsWrongName(tr);
+    if (isPickingWrongFace) {
+        if (!tr) { showToast('Tap right on a face box.', 'warn'); return; }
+        setPickWrongFaceMode(false); markTrackAsWrongName(tr);
+        return;
+    }
+    if (tr && currentStream) toggleFocusTrack(tr);      // v30: tap a face = the panels follow that face
 });
+focusPill.addEventListener('click', () => clearFocus(false));
 facePromptYesBtn.addEventListener('click', safe(() => answerFacePrompt(true)));
 facePromptNoBtn.addEventListener('click', safe(() => answerFacePrompt(false)));
 facePromptCloseBtn.addEventListener('click', safe(() => answerFacePrompt(null)));
@@ -358,7 +358,7 @@ maxFacesSelect.addEventListener('change', e => {
     if (isCrowdMode) showToast('Experimental mode: names only, checked one face at a time. No mood, no auto save.', 'info');
 });
 const setAllProfilesEnabled = enabled => safe(async () => {
-    enrolledProfiles.forEach(p => { p.enabled = enabled; });
+    enrolledProfiles.filter(profileMatchesGroupFilter).forEach(p => { p.enabled = enabled; });      // with a group chosen: only that group
     await saveProfiles(); invalidateTrackIdentities(); renderEnrolledProfiles(); rematchPhotoIfLoaded();
 });
 selectAllProfilesBtn.addEventListener('click', setAllProfilesEnabled(true));

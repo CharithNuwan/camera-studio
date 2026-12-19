@@ -38,6 +38,7 @@ const cloudUserChip = el('cloudUserChip'), cloudUserChipName = el('cloudUserChip
 // weak: the password is short, so the encryption is easy to break by guessing
 let cloudState = { token: null, username: null, etag: null, names: null, dirty: false, syncedAt: 0, key: null, weak: false };
 let cloudBusy = false, cloudApplying = false, cloudSaveTimer = null, cloudLastSaveTs = 0, cloudSaveAgain = false, cloudKeyCache = null;
+let cloudIncomingSettings = null, cloudSettingsApplying = false;      // settings that follow the login (see cloudSettingsGet)
 
 function cloudLoadState() {
     try { const s = JSON.parse(localStorage.getItem(CLOUD_STATE_KEY) || 'null'); if (s && typeof s === 'object') { cloudState = Object.assign(cloudState, s); if (!(typeof s.token === 'string' && typeof s.key === 'string')) cloudState.token = cloudState.key = null; } } catch (_) {}
@@ -124,9 +125,9 @@ const cloudAad = () => new TextEncoder().encode(`camera-studio|data|v1|${cloudSt
 // ---- packing: the whole list as JSON (numbers cut to 6 decimals) -> gzip -> AES-256-GCM ----
 // The upload is: "CSE1" + 12-byte iv + encrypted bytes. Names, face numbers and pictures are all inside.
 async function cloudPack(profiles) {
-    const data = { v: 1, savedAt: new Date().toISOString(), profiles: profiles.map(p => ({
+    const data = { v: 1, savedAt: new Date().toISOString(), settings: cloudSettingsGet(), profiles: profiles.map(p => ({
         name: p.name, enabled: p.enabled !== false, colorIdx: p.colorIdx, baselineEAR: p.baselineEAR, restingBaseline: p.restingBaseline || null,
-        moodMemory: p.moodMemory || null, descriptors: p.descriptors.map(d => d.map(n => Math.round(n * 1e6) / 1e6)), samplesMeta: p.samplesMeta, updatedAt: p.updatedAt
+        moodMemory: p.moodMemory || null, group: p.group || '', note: p.note || '', descriptors: p.descriptors.map(d => d.map(n => Math.round(n * 1e6) / 1e6)), samplesMeta: p.samplesMeta, updatedAt: p.updatedAt
     })) };
     let bytes = new TextEncoder().encode(JSON.stringify(data));
     if (typeof CompressionStream === 'function') bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
@@ -144,6 +145,7 @@ async function cloudUnpack(buffer) {
     } catch (_) { const err = new Error('The cloud copy cannot be opened with this password. Press "Sync now" to replace it.'); err.cannotOpen = true; throw err; }
     if (bytes[0] === 0x1f && bytes[1] === 0x8b) bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
     const data = JSON.parse(new TextDecoder().decode(bytes));
+    cloudIncomingSettings = (data && data.settings && typeof data.settings === 'object' && Number.isFinite(data.settings.at)) ? data.settings : null;
     const list = (data && Array.isArray(data.profiles)) ? data.profiles : [];
     const isVec = d => Array.isArray(d) && d.length === 128 && d.every(n => typeof n === 'number' && Number.isFinite(n));
     const out = [];
@@ -158,9 +160,46 @@ async function cloudUnpack(buffer) {
         });
         if (!descriptors.length || out.some(p => p.nameLower === item.name.trim().toLowerCase())) return;
         out.push(normalizeProfile({ name: item.name.trim().slice(0, 60), descriptors, samplesMeta, enabled: item.enabled, colorIdx: item.colorIdx, baselineEAR: item.baselineEAR,
-            restingBaseline: item.restingBaseline, moodMemory: item.moodMemory, updatedAt: typeof item.updatedAt === 'string' ? item.updatedAt : new Date().toISOString() }, out.length));
+            restingBaseline: item.restingBaseline, moodMemory: item.moodMemory, group: item.group, note: item.note, updatedAt: typeof item.updatedAt === 'string' ? item.updatedAt : new Date().toISOString() }, out.length));
     });
     return out;
+}
+
+// ---- settings that follow the login: they travel inside the same encrypted file ----
+// What: the saved startup choices, the People Watch alert choices and the "different people" answers.
+// The copy that was changed last wins (one time stamp for the whole set).
+const CLOUD_SETTINGS_AT_KEY = 'camera_studio_settings_at_v1';
+function cloudSettingsAt() { try { return Number(localStorage.getItem(CLOUD_SETTINGS_AT_KEY)) || 0; } catch (_) { return 0; } }
+function cloudSettingsGet() {
+    const read = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (_) { return null; } };
+    return { at: cloudSettingsAt(), startup: read(STORAGE_KEYS.STARTUP_DEFAULTS), alerts: read(VISITS_CFG_KEY), notSame: read(DOUBLES_KEY) };
+}
+// Called whenever one of those settings is stored in this browser
+function cloudNoteSettingsChange() {
+    if (cloudSettingsApplying) return;
+    try { localStorage.setItem(CLOUD_SETTINGS_AT_KEY, String(Date.now())); } catch (_) {}
+    cloudNoteLocalChange();
+}
+// Newer settings came from another device
+function cloudSettingsApply(s) {
+    cloudSettingsApplying = true;
+    try {
+        if (s.alerts && typeof s.alerts === 'object') visitsApplyCfg(s.alerts);
+        if (Array.isArray(s.notSame)) { localStorage.setItem(DOUBLES_KEY, JSON.stringify(s.notSame.filter(x => typeof x === 'string').slice(-500))); doublesLoad(); }
+        const incoming = (s.startup && typeof s.startup === 'object' && s.startup.saveStartupEnabled) ? JSON.stringify(s.startup) : null;
+        if (incoming !== localStorage.getItem(STORAGE_KEYS.STARTUP_DEFAULTS)) {
+            if (incoming) localStorage.setItem(STORAGE_KEYS.STARTUP_DEFAULTS, incoming); else localStorage.removeItem(STORAGE_KEYS.STARTUP_DEFAULTS);
+            if (currentStream) showToast('Settings from your other device were loaded. They apply the next time you open the app.', 'info');
+            else {
+                // camera is off: same steps as when the page opens
+                if (incoming) loadStartupDefaults(); else saveStartupEnabled = false;
+                syncTogglesFromState(); applyCameraEnhancement();
+                if (incoming) showToast('Your startup settings were loaded from your account.', 'success');
+            }
+        }
+        localStorage.setItem(CLOUD_SETTINGS_AT_KEY, String(s.at));
+    } catch (err) { console.warn('Could not apply the settings from the cloud:', err); }
+    finally { cloudSettingsApplying = false; }
 }
 
 // ---- joining the cloud list with this browser's list (by name) ----
@@ -194,6 +233,8 @@ function cloudMergeLists(cloudList, localList) {
             if (!c.baselineEAR && l.baselineEAR) c.baselineEAR = l.baselineEAR;
             if (!c.restingBaseline && l.restingBaseline) c.restingBaseline = l.restingBaseline;
             if (cloudMoodMs(l) > cloudMoodMs(c)) c.moodMemory = l.moodMemory;
+            if (!c.group && l.group) c.group = l.group;
+            if (!c.note && l.note) c.note = l.note;
             if (cloudTime(l) > cloudTime(c)) c.updatedAt = l.updatedAt;
             result.push(c);
         }
@@ -239,13 +280,14 @@ async function cloudSync(showToasts) {
             if (res.status === 401) { cloudForgetSignIn(); cloudSetStatus('Please sign in again.', 'bad'); return; }
             if (res.status !== 200 && res.status !== 204) throw new Error(await cloudErrorText(res));
             let needPush;
-            if (res.status === 204) { cloudState.etag = null; needPush = enrolledProfiles.length > 0; if (!needPush) { cloudState.names = []; cloudState.dirty = false; cloudState.syncedAt = Date.now(); } }
+            if (res.status === 204) { cloudState.etag = null; needPush = enrolledProfiles.length > 0 || cloudSettingsAt() > 0; if (!needPush) { cloudState.names = []; cloudState.dirty = false; cloudState.syncedAt = Date.now(); } }
             else {
                 const etag = res.headers.get('X-Data-Etag');
                 if (etag && etag === cloudState.etag && !cloudState.dirty) needPush = false;      // nothing new on either side
                 else {
                     const before = enrolledProfiles.length;
                     let cloudList, replaced = false;
+                    cloudIncomingSettings = null;
                     try { cloudList = await cloudUnpack(await res.arrayBuffer()); }
                     catch (err) {
                         // made with another key (the login was set up again after a lost password): never joined, only replaced on request
@@ -254,6 +296,10 @@ async function cloudSync(showToasts) {
                     }
                     const merged = cloudMergeLists(cloudList, enrolledProfiles);
                     if (replaced) merged.differsFromCloud = true;
+                    // settings: the newer set wins
+                    const inSet = cloudIncomingSettings, localAt = cloudSettingsAt();
+                    if (inSet && inSet.at > localAt) cloudSettingsApply(inSet);
+                    else if (localAt > (inSet ? inSet.at : 0)) merged.differsFromCloud = true;
                     cloudState.etag = etag;
                     await cloudApplyList(merged.result);
                     needPush = merged.differsFromCloud;
@@ -315,7 +361,12 @@ async function cloudSignIn(usernameRaw, password) {
         // empty, so one person's faces never end up in another person's cloud copy.
         let owner = null; try { owner = localStorage.getItem(CLOUD_OWNER_KEY); } catch (_) {}
         if (owner && owner !== data.username && enrolledProfiles.length) await cloudApplyList([]);
-        if (owner && owner !== data.username) visitsClearAll();
+        if (owner && owner !== data.username) {
+            // the log, alert choices and settings time of the login before are not carried over
+            visitsClearAll(); moodLogClearAll();
+            try { localStorage.removeItem(DOUBLES_KEY); localStorage.removeItem(CLOUD_SETTINGS_AT_KEY); } catch (_) {}
+            doublesLoad();
+        }
         try { localStorage.setItem(CLOUD_OWNER_KEY, data.username); } catch (_) {}
         cloudState = { token: data.token, username: data.username, etag: null, names: null, dirty: false, syncedAt: 0, key: cloudB64(rawKey), weak: password.length < CLOUD_STRONG_PASSWORD };
         cloudKeyCache = null; cloudStoreState(); cloudPassInput.value = cloudGatePass.value = ''; cloudUserInput.value = cloudGateUser.value = data.username;

@@ -126,6 +126,7 @@ function updateFaceIdDebugFromTracks(tracks) {
 function renderEnrolledProfiles() {
     const activeCount = getActiveProfiles().length;
     activeProfilesBadge.textContent = `${activeCount} / ${enrolledProfiles.length} active`;
+    renderProfileGroupFilter();
     enrolledProfilesList.innerHTML = '';
     if (!enrolledProfiles.length) {
         enrolledProfilesList.innerHTML = '<p class="text-xs text-slate-500">No profiles saved yet. Click Record &amp; Enroll (6s) or Import JSON.</p>';
@@ -133,6 +134,7 @@ function renderEnrolledProfiles() {
         return;
     }
     enrolledProfiles.forEach((profile, idx) => {
+        if (!profileMatchesGroupFilter(profile)) return;
         const color = getProfileColor(profile, idx), isEn = profile.enabled !== false;
         const chip = document.createElement('div');
         chip.className = `inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs ${isEn ? 'bg-slate-900 border-slate-700 text-white' : 'bg-slate-900/50 border-slate-800 text-slate-500 opacity-70'}`;
@@ -158,7 +160,13 @@ function renderEnrolledProfiles() {
             showToast(`Removed ${profile.name}`, 'info');
         });
 
-        chip.append(cb, dot, nameEl, mgrBtn, delBtn);
+        chip.append(cb, dot, nameEl);
+        if (profile.group || profile.note) {
+            const tag = document.createElement('span'); tag.className = 'px-1.5 py-0.5 rounded bg-slate-800 text-[10px] text-teal-200';
+            tag.textContent = `${profile.group || ''}${profile.note ? ' 📝' : ''}`.trim(); if (profile.note) tag.title = profile.note;
+            chip.append(tag);
+        }
+        chip.append(mgrBtn, delBtn);
         enrolledProfilesList.appendChild(chip);
     });
     if (activeSampleManagerName) openSampleManager(activeSampleManagerName);
@@ -172,6 +180,7 @@ function openSampleManager(name) {
     sampleManagerTitle.textContent = `Sample Manager — ${prof.name} (${prof.descriptors.length} saved)`;
     sampleManagerMeta.textContent = `Profile ${getProfileProgressPct(prof)}% • Angles: ${describeProfileAngles(prof)} • Mood memory: ${(isMoodMemoryEnabled || prof.moodMemory) ? getMoodMemoryPct(prof) + '%' : 'off'} • EAR Baseline: ${prof.baselineEAR ? prof.baselineEAR.toFixed(2) : 'Default'} • Resting Face: ${prof.restingBaseline ? 'Calibrated' : 'None'}`;
     sampleManagerRenameInput.value = prof.name;
+    fillProfileInfoInputs(prof);
     sampleManagerGrid.innerHTML = '';
 
     prof.descriptors.forEach((_, sIdx) => {

@@ -420,6 +420,7 @@ async function detectFrame() {
                 const face = {
                     topLeft: [box.x, box.y], bottomRight: [box.x + box.width, box.y + box.height],
                     probability: tr.score || 0,
+                    trackId: tr.id,
                     metrics,
                     identity: isFaceRecogEnabled ? (!idModelReady ? makeLoadingIdentity() : (tr.identity ? tr.identity : (crowdCanId ? Object.assign(makeLoadingIdentity(), { name: 'Checking…', reason: 'Waiting for its turn' }) : (activeProfiles.length || isAutoEnrollUnknownEnabled ? makeLoadingIdentity() : makeUnknownIdentity())))) : null,
                     age: isAgeGenderEnabled ? tr.age : null,
@@ -441,12 +442,14 @@ async function detectFrame() {
                 if (isMoodTrackingEnabled && (adjusted || metrics)) {
                     const stable = getMoodSummary(adjusted, metrics, closedThresh, false);
                     tr.stableMoodKey = stable ? stable.key : null;
+                    face.moodKey = tr.stableMoodKey;                 // v30: read by the mood history
                     if (metrics) metrics.stickyKey = tr.stableMoodKey;
                     if (isAdvancedVibeEnabled) face.advVibe = updateTemporalVibeForTrack(tr, adjusted, metrics, closedThresh);
                 }
                 detectedFaces.push(face);
                 moodDets.push({ expressions: adjusted, rawExpressions: smoothed, metrics });
             }
+            applyFocusOrder(detectedFaces, moodDets);                // v30: a tapped face goes first
             lastFaceError = '';
         } else activeFaceTracks = [];
 
@@ -472,6 +475,7 @@ async function detectFrame() {
         updateGamesAndBooth(visibleFaces, visibleMoods, primaryMood);
         logSessionSample(visibleFaces, primaryMood);
         visitsUpdate(lastFaces, isFullBodyEnabled ? personPreds.length : 0, Date.now());
+        moodLogUpdate(lastFaces, Date.now());
 
         redrawCurrentOverlay();
         // Side panels refresh a few times per second (at once when a face, name or mood changes)

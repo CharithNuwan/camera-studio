@@ -312,3 +312,4 @@ const frameCtx = frameCanvas.getContext('2d');
 const probeCanvas = document.createElement('canvas');     // tiny CPU canvas for brightness checks
 probeCanvas.width = 16; probeCanvas.height = 16;
 const probeCtx = probeCanvas.getContext('2d', { willReadFrequently: true });
+const focusPill = el('focusPill');

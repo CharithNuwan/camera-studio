@@ -12,6 +12,14 @@ A box in the first tab (code in `js/visits.js`). It uses the names and face boxe
 
 The visit log and alert choices stay in this browser only (they are not sent to the cloud account). Names are logged only while Face ID is on.
 
+## More people features
+
+- **Groups and notes** (`js/people.js`): a saved person can have a group (Family, Work...) and a short note, set in the person's manager panel. The saved-people list can be narrowed to one group, and People Watch can alert for a whole group. Both are part of Export JSON and of the cloud copy.
+- **Find doubles** (`js/people.js`): compares the saved pictures of all saved people and lists pairs that look like one person. You can join them or mark them as different people. It runs only when the button is pressed.
+- **Mood History** (`js/moodlog.js`): adds up, once a second, how long each saved person showed each mood, day by day. Needs Face ID and Mood on. Kept in this browser only, for 14 days.
+- **Tap a face to focus**: tap a face on the camera picture and the side panels, the games and the log follow that face. Tap it again, or the yellow pill, to release.
+- **Settings follow the login**: the saved startup settings, the alert choices and the "different people" answers travel inside the encrypted cloud file. The set that was changed last wins.
+
 ## Cloud account
 
 On the Vercel site the app opens with a login screen. A device stays signed in until "Sign out" is pressed (header, or Face ID panel → Cloud Account). From a local file or localhost there is no cloud, so the app opens without the login screen.

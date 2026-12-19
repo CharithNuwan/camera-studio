@@ -129,6 +129,7 @@ let isBusyWithModalFlow = false;
 let pendingNewFaces = [];          // v20: one small group of samples per NEW face being learned (several at once)
 let nextNewFaceId = 1;
 let activeFacePrompt = null;       // the "same person?" question that is on screen right now
+let focusTrackId = null, focusName = null, focusSeenTs = 0;   // v30: the face the user tapped (the panels follow it)
 let isPickingWrongFace = false;    // "Wrong name?" was pressed and the user must tap the face
 let pickWrongFaceTimer = null;
 const lastAutoImproveByProfile = {};

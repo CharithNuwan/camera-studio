@@ -228,6 +228,10 @@ function drawFaceAndEyesOnCanvas(ctx, width, height, useCoverFit) {
                 ctx.fillStyle = '#ffffff'; ctx.textBaseline = 'middle'; ctx.fillText(txt, px + 8, py + ph / 2);
             };
 
+            if (face.focus) {      // v30: the tapped face gets a second, dashed ring
+                ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2.5; ctx.setLineDash([9, 6]);
+                drawRoundedRectPath(ctx, x - 7, y - 7, w + 14, h + 14, 17); ctx.stroke(); ctx.setLineDash([]);
+            }
             if (isFaceBoxEnabled || isFaceRecogEnabled || isKnown || isLoadingId || isBattleEnabled || (isUnknown && isShowUnknownEnabled)) {
                 ctx.strokeStyle = boxColor; ctx.lineWidth = isKnown ? 3.5 : 2.5;
                 drawRoundedRectPath(ctx, x, y, w, h, 12); ctx.stroke();
@@ -247,7 +251,7 @@ function drawFaceAndEyesOnCanvas(ctx, width, height, useCoverFit) {
                     parts.push(`Face ${Math.round((face.probability || 0) * 100)}%`);
                 }
                 if (isAgeGenderEnabled && face.age) parts.push(`~${Math.round(face.age)}y ${face.gender === 'male' ? 'M' : 'F'}`);
-                if (parts.length) drawPill(parts.join(' • '), pillBg, false);
+                if (parts.length) drawPill((face.focus ? '★ ' : '') + parts.join(' • '), pillBg, false);
             }
 
             if (moodInfo) {
@@ -313,4 +317,45 @@ function renderCompositeFrame(ctx, w, h) {
     // Keep the live eye-trail (screen coordinates) separate from snapshot / recording frames
     const liveTrail = eyeTrail; eyeTrail = [];
     try { drawFaceAndEyesOnCanvas(ctx, w, h, false); } finally { eyeTrail = liveTrail; }
+}
+
+// =========================================================================
+// v30 "FOCUS": tap a face on the camera picture and the side panels, the games and the log follow that
+// face (it becomes the first face of every frame). Tap it again, or the yellow pill, to release.
+// =========================================================================
+const FOCUS_LOST_MS = 4000;             // an unnamed face gone this long: the focus is released
+const FOCUS_NAMED_LOST_MS = 60000;      // a named person may come back within this time and is focused again
+function updateFocusPill() {
+    focusPill.classList.toggle('hidden', focusTrackId === null);
+    if (focusTrackId !== null) setText(focusPill, `★ Focus: ${focusName || 'this face'}  ✕`);
+}
+function clearFocus(quiet) {
+    if (focusTrackId === null) return;
+    focusTrackId = null; focusName = null; updateFocusPill();
+    lastFaces.forEach(f => { f.focus = false; });
+    if (!quiet) showToast('Focus released.', 'info');
+    redrawCurrentOverlay();
+}
+function toggleFocusTrack(tr) {
+    if (focusTrackId === tr.id) { clearFocus(false); return; }
+    focusTrackId = tr.id; focusName = (tr.identity && tr.identity.matched) ? tr.identity.name : null; focusSeenTs = Date.now();
+    lastFaces.forEach(f => { f.focus = f.trackId === tr.id; });
+    updateFocusPill(); redrawCurrentOverlay();
+    showToast(`★ Focus on ${focusName || 'this face'}. Tap the face again to release.`, 'info');
+}
+// Called by the live loop for every frame, after the list of faces is built
+function applyFocusOrder(faces, moods) {
+    if (focusTrackId === null) return;
+    const now = Date.now();
+    let i = faces.findIndex(f => f.trackId === focusTrackId);
+    if (i < 0 && focusName) {            // the person left and came back: followed again by name
+        i = faces.findIndex(f => f.identity && f.identity.matched && f.identity.name === focusName);
+        if (i >= 0) focusTrackId = faces[i].trackId;
+    }
+    if (i < 0) { if (now - focusSeenTs > (focusName ? FOCUS_NAMED_LOST_MS : FOCUS_LOST_MS)) clearFocus(true); return; }
+    focusSeenTs = now;
+    const f = faces[i]; f.focus = true;
+    const name = (f.identity && f.identity.matched) ? f.identity.name : null;
+    if (name && name !== focusName) { focusName = name; updateFocusPill(); }
+    if (i > 0) { faces.unshift(faces.splice(i, 1)[0]); moods.unshift(moods.splice(i, 1)[0]); }
 }

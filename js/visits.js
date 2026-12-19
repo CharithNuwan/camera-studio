@@ -23,7 +23,7 @@ const visitsAlertUnknown = el('visitsAlertUnknown'), visitsAlertSound = el('visi
 
 // day: counters of today | visits: finished and running visits { n: name, s: start, e: last seen, open, max: most unknown faces at once }
 let visitsData = { day: '', peak: 0, known: [], visits: [] };
-let visitsCfg = { unknown: false, sound: true, names: [] };
+let visitsCfg = { unknown: false, sound: true, names: [], groups: [] };   // names / groups: in small letters
 let visitsPending = new Map();          // name -> { first, last, hits }: seen, but not long enough yet
 let visitsLastAlert = new Map();        // name -> time of the last alert
 let visitsNow = { inView: 0, unknown: 0, ts: 0 };
@@ -41,7 +41,11 @@ function visitsStore() {
     visitsSaveDue = false; visitsStoredTs = Date.now();
     try { localStorage.setItem(VISITS_KEY, JSON.stringify(visitsData)); } catch (_) {}
 }
-function visitsStoreCfg() { try { localStorage.setItem(VISITS_CFG_KEY, JSON.stringify(visitsCfg)); } catch (_) {} }
+function visitsStoreCfg() { try { localStorage.setItem(VISITS_CFG_KEY, JSON.stringify(visitsCfg)); } catch (_) {} cloudNoteSettingsChange(); }
+function visitsSetCfg(c) {
+    const list = v => (Array.isArray(v) ? v.filter(x => typeof x === 'string').slice(0, 300) : []);
+    if (c && typeof c === 'object') visitsCfg = { unknown: c.unknown === true, sound: c.sound !== false, names: list(c.names), groups: list(c.groups) };
+}
 function visitsLoad() {
     try {
         const d = JSON.parse(localStorage.getItem(VISITS_KEY) || 'null');
@@ -49,8 +53,7 @@ function visitsLoad() {
             visitsData = { day: String(d.day || ''), peak: Number(d.peak) || 0, known: Array.isArray(d.known) ? d.known.map(String) : [],
                 visits: d.visits.filter(v => v && typeof v.n === 'string' && Number.isFinite(v.s) && Number.isFinite(v.e)).map(v => ({ n: v.n, s: v.s, e: v.e, open: false, max: Number(v.max) || 0 })) };
         }
-        const c = JSON.parse(localStorage.getItem(VISITS_CFG_KEY) || 'null');
-        if (c && typeof c === 'object') visitsCfg = { unknown: c.unknown === true, sound: c.sound !== false, names: Array.isArray(c.names) ? c.names.map(String) : [] };
+        visitsSetCfg(JSON.parse(localStorage.getItem(VISITS_CFG_KEY) || 'null'));
     } catch (_) {}
 }
 // A new day starts its own counters; the list of visits is kept (up to VISITS_MAX_KEPT)
@@ -66,7 +69,9 @@ function visitsAlert(name, isUnknown) {
     const now = Date.now();
     if (now - (visitsLastAlert.get(name) || 0) < VISITS_ALERT_QUIET_MS) return;
     visitsLastAlert.set(name, now);
-    showToast(isUnknown ? '⚠ Unknown person in view' : `🔔 ${name} is here`, isUnknown ? 'warn' : 'success');
+    const prof = isUnknown ? null : enrolledProfiles.find(p => p.name === name);
+    const extra = prof ? `${prof.group ? ` (${prof.group})` : ''}${prof.note ? ` — ${prof.note}` : ''}` : '';
+    showToast(isUnknown ? '⚠ Unknown person in view' : `🔔 ${name} is here${extra}`, isUnknown ? 'warn' : 'success');
     if (!visitsCfg.sound) return;
     if (isUnknown) { playTone(440, 0.16, 'square', 0.09); setTimeout(() => playTone(330, 0.22, 'square', 0.09), 170); }
     else { playTone(784, 0.12, 'sine', 0.11); setTimeout(() => playTone(988, 0.12, 'sine', 0.11), 120); setTimeout(() => playTone(1175, 0.2, 'sine', 0.11), 240); }
@@ -78,7 +83,8 @@ function visitsOpen(name, start, now, max = 0) {
     if (name === VISITS_UNKNOWN) { if (visitsCfg.unknown) visitsAlert(name, true); }
     else {
         if (!visitsData.known.includes(name)) visitsData.known.push(name);
-        if (visitsCfg.names.includes(name.toLowerCase())) visitsAlert(name, false);
+        const prof = enrolledProfiles.find(p => p.name === name), grp = prof && prof.group ? prof.group.toLowerCase() : null;
+        if (visitsCfg.names.includes(name.toLowerCase()) || (grp && visitsCfg.groups.includes(grp))) visitsAlert(name, false);
     }
     visitsRender(now);
 }
@@ -179,10 +185,21 @@ function visitsRender(now = Date.now()) {
 }
 // One chip per saved person: tap = alert me when this person arrives
 function visitsRenderChips() {
-    const sig = enrolledProfiles.map(p => p.nameLower).join('|') + '#' + visitsCfg.names.join('|');
+    const sig = enrolledProfiles.map(p => `${p.nameLower}/${p.group || ''}`).join('|') + '#' + visitsCfg.names.join('|') + '#' + visitsCfg.groups.join('|');
     if (sig === visitsChipSig) return;
     visitsChipSig = sig; visitsAlertNames.textContent = '';
     if (!enrolledProfiles.length) { const p = document.createElement('span'); p.className = 'text-[11px] text-slate-500'; p.textContent = 'No saved people yet.'; visitsAlertNames.appendChild(p); return; }
+    // a group button: alert for everybody in that group
+    getProfileGroups().filter(g => g.key !== '').forEach(g => {
+        const on = visitsCfg.groups.includes(g.key), b = document.createElement('button');
+        b.type = 'button'; b.textContent = `${on ? '🔔 ' : ''}👥 ${g.label} (${g.count})`;
+        b.className = `px-2 py-1 rounded-full border text-[11px] font-semibold cursor-pointer ${on ? 'bg-teal-600 border-teal-400 text-white' : 'bg-slate-900 border-teal-500/40 text-teal-200 hover:bg-slate-700'}`;
+        b.addEventListener('click', () => {
+            visitsCfg.groups = on ? visitsCfg.groups.filter(n => n !== g.key) : visitsCfg.groups.concat([g.key]);
+            visitsStoreCfg(); visitsRenderChips();
+        });
+        visitsAlertNames.appendChild(b);
+    });
     enrolledProfiles.forEach(prof => {
         const on = visitsCfg.names.includes(prof.nameLower), b = document.createElement('button');
         b.type = 'button'; b.textContent = `${on ? '🔔 ' : ''}${prof.name}`;
@@ -197,7 +214,7 @@ function visitsRenderChips() {
 // Another login on this device starts with an empty log (called by js/cloud.js)
 function visitsClearAll() {
     visitsData = { day: visitsDayKey(Date.now()), peak: 0, known: [], visits: [] };
-    visitsCfg.names = []; visitsPending.clear(); visitsLastAlert.clear();
+    visitsCfg.names = []; visitsCfg.groups = []; visitsPending.clear(); visitsLastAlert.clear();
     visitsStore(); visitsStoreCfg(); visitsChipSig = null; visitsRender(); visitsRenderChips();
 }
 
@@ -205,8 +222,9 @@ visitsAlertUnknown.addEventListener('change', () => { visitsCfg.unknown = visits
 visitsAlertSound.addEventListener('change', () => { visitsCfg.sound = visitsAlertSound.checked; visitsStoreCfg(); if (visitsCfg.sound) playTone(784, 0.1, 'sine', 0.08); });
 visitsExportBtn.addEventListener('click', () => {
     if (!visitsData.visits.length) { showToast('No visits to export.', 'warn'); return; }
-    const rows = [['date', 'name', 'from', 'to', 'minutes', 'seconds', 'still_here']].concat(visitsData.visits.map(v =>
-        [visitsDayKey(v.s), v.n, new Date(v.s).toLocaleTimeString(), new Date(v.e).toLocaleTimeString(), ((v.e - v.s) / 60000).toFixed(1), Math.round((v.e - v.s) / 1000), v.open ? 'yes' : '']));
+    const groupOf = n => { const p = enrolledProfiles.find(x => x.name === n); return p ? (p.group || '') : ''; };
+    const rows = [['date', 'name', 'from', 'to', 'minutes', 'seconds', 'still_here', 'group']].concat(visitsData.visits.map(v =>
+        [visitsDayKey(v.s), v.n, new Date(v.s).toLocaleTimeString(), new Date(v.e).toLocaleTimeString(), ((v.e - v.s) / 60000).toFixed(1), Math.round((v.e - v.s) / 1000), v.open ? 'yes' : '', groupOf(v.n)]));
     downloadBlob(`people-visits-${fileStamp()}.csv`, new Blob([rows.map(r => r.map(escapeCsvField).join(',')).join('\n')], { type: 'text/csv' }));
     showToast(`Exported ${visitsData.visits.length} visit(s).`, 'success');
 });
@@ -216,6 +234,14 @@ visitsClearBtn.addEventListener('click', () => {
     visitsData = { day: visitsDayKey(Date.now()), peak: 0, known: [], visits: [] }; visitsPending.clear();
     visitsStore(); visitsRender();
 });
+
+// Alert choices that came with the login from another device (called by js/cloud.js)
+function visitsApplyCfg(c) {
+    visitsSetCfg(c);
+    try { localStorage.setItem(VISITS_CFG_KEY, JSON.stringify(visitsCfg)); } catch (_) {}
+    visitsAlertUnknown.checked = visitsCfg.unknown; visitsAlertSound.checked = visitsCfg.sound;
+    visitsChipSig = null; visitsRenderChips();
+}
 
 visitsLoad();
 visitsAlertUnknown.checked = visitsCfg.unknown; visitsAlertSound.checked = visitsCfg.sound;

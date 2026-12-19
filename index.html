@@ -167,6 +167,7 @@
                 </div>
 
                 <!-- Full screen / exit button -->
+                <button id="focusPill" type="button" title="Release the focus" class="hidden absolute bottom-2 left-2 z-30 max-w-[70%] truncate px-3 py-1.5 rounded-full bg-amber-400 text-slate-950 text-[11px] font-bold shadow-lg cursor-pointer"></button>
                 <button id="stageFullBtn" type="button" title="Full screen" aria-label="Full screen" class="absolute bottom-2 right-2 z-30 w-10 h-10 rounded-xl bg-slate-950/70 hover:bg-slate-900 border border-white/20 text-white flex items-center justify-center cursor-pointer backdrop-blur-sm">
                     <svg id="stageFullIconOpen" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"></path></svg>
                     <svg id="stageFullIconClose" class="hidden w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 6l12 12M18 6L6 18"></path></svg>
@@ -553,7 +554,7 @@
                         <span id="cloudStatusBadge" class="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-[10px] font-bold text-slate-300">Not signed in</span>
                     </div>
                     <p id="cloudStatusText" class="text-[11px] text-slate-400">Sign in to keep your saved people in the cloud and get them on every device.</p>
-                    <p id="cloudHint" class="text-[10px] text-slate-500">🔒 Encrypted on this device with your password before upload. Nobody else can read it - and if you forget the password, the cloud copy cannot be opened.</p>
+                    <p id="cloudHint" class="text-[10px] text-slate-500">🔒 Encrypted on this device with your password before upload. Nobody else can read it - and if you forget the password, the cloud copy cannot be opened. Your startup settings and alert choices follow your login too.</p>
                     <form id="cloudLoginForm" class="flex flex-wrap items-end gap-2" autocomplete="on">
                         <div class="flex-1 min-w-[120px]">
                             <label for="cloudUserInput" class="block text-[10px] uppercase font-bold text-slate-400 mb-1">Username</label>
@@ -716,11 +717,25 @@
                             <span class="text-[10px] text-slate-500">(Click sample count to inspect, rename, or remove bad samples)</span>
                         </div>
                         <div class="flex items-center gap-1.5">
+                            <button id="findDoublesBtn" type="button" title="Looks for one person who was saved twice" class="px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/35 text-amber-200 text-[10px] font-bold cursor-pointer">Find doubles</button>
                             <button id="selectAllProfilesBtn" type="button" class="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[10px] font-bold cursor-pointer">✓ Select All</button>
                             <button id="selectNoneProfilesBtn" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 text-[10px] font-semibold cursor-pointer">Select None</button>
                         </div>
                     </div>
+                    <div id="profileGroupFilter" class="hidden flex flex-wrap gap-1.5"></div>
                     <div id="enrolledProfilesList" class="flex flex-wrap gap-2"></div>
+                </div>
+
+                <!-- Saved twice? (js/people.js) -->
+                <div id="doublesPanel" class="hidden rounded-2xl bg-slate-900/90 border border-amber-500/35 p-3.5 space-y-2">
+                    <div class="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                            <h4 class="text-xs font-bold text-amber-200">Saved twice? Pairs that look like one person</h4>
+                            <p id="doublesStatus" class="text-[10px] text-slate-400"></p>
+                        </div>
+                        <button id="doublesCloseBtn" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 text-xs font-semibold cursor-pointer">Close</button>
+                    </div>
+                    <div id="doublesList" class="space-y-2"></div>
                 </div>
 
                 <!-- Sample Manager with Rename -->
@@ -737,6 +752,12 @@
                             <button id="sampleManagerResetMoodBtn" type="button" title="Forget this person's learned normal face (mood memory). It is learned again by itself." class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-amber-500/40 text-amber-200 text-xs font-semibold cursor-pointer">Reset Mood Memory</button>
                             <button id="sampleManagerCloseBtn" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 text-xs font-semibold cursor-pointer">Close</button>
                         </div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <input id="profileGroupInput" list="profileGroupList" type="text" maxlength="24" placeholder="Group (Family, Work...)" class="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white w-44">
+                        <datalist id="profileGroupList"></datalist>
+                        <input id="profileNoteInput" type="text" maxlength="200" placeholder="Note about this person..." class="flex-1 min-w-[10rem] px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white">
+                        <button id="profileInfoSaveBtn" type="button" class="px-2.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold cursor-pointer">Save group &amp; note</button>
                     </div>
                     <div id="sampleManagerGrid" class="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-7 gap-2"></div>
                 </div>
@@ -795,10 +816,33 @@
                         </label>
                         </div>
                     </div>
-                    <p class="text-[11px] text-slate-500">Tap a saved person to get an alert when they arrive:</p>
+                    <p class="text-[11px] text-slate-500">Tap a saved person (or a 👥 group) to get an alert when they arrive:</p>
                     <div id="visitsAlertNames" class="flex flex-wrap gap-1.5"></div>
                 </div>
                 <p class="text-[11px] text-slate-500">The visit log stays in this browser only. A visit ends when the person is not seen for 20 seconds.</p>
+            </div>
+
+            <!-- Mood History: how long each saved person showed each mood (js/moodlog.js) -->
+            <div id="moodLogCard" class="rounded-2xl bg-slate-950 border border-violet-500/25 p-4 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-violet-300">Mood History</h3>
+                        <span id="moodLogBadge" class="px-2 py-0.5 rounded-full bg-violet-500/20 text-violet-200 text-[10px] font-mono font-bold">0 people</span>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <select id="moodLogPerson" aria-label="Person" class="px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white max-w-[10rem]"></select>
+                        <select id="moodLogRange" aria-label="Days" class="px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white">
+                            <option value="1">Today</option>
+                            <option value="7">Last 7 days</option>
+                            <option value="14">Last 14 days</option>
+                        </select>
+                        <button id="moodLogExportBtn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 text-xs font-semibold cursor-pointer">Export Moods CSV</button>
+                        <button id="moodLogClearBtn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-rose-300 text-xs font-semibold cursor-pointer">Clear</button>
+                    </div>
+                </div>
+                <div id="moodLogBars" class="rounded-xl bg-slate-900 border border-slate-800 p-2.5 space-y-1.5"></div>
+                <div id="moodLogDays" class="flex flex-wrap gap-1"></div>
+                <p class="text-[11px] text-slate-500">Adds up the mood of every saved person while Face ID and Mood are both on. Kept in this browser only, for 14 days.</p>
             </div>
 
             <!-- Session Logger -->
@@ -1233,10 +1277,12 @@
     <script src="js/games.js"></script>
     <script src="js/stats.js"></script>
     <script src="js/visits.js"></script>
+    <script src="js/moodlog.js"></script>
     <script src="js/detect.js"></script>
     <script src="js/photo.js"></script>
     <script src="js/media.js"></script>
     <script src="js/events.js"></script>
+    <script src="js/people.js"></script>
     <script src="js/cloud.js"></script>
     <script src="js/main.js"></script>
     <script src="js/ghost.js"></script>
