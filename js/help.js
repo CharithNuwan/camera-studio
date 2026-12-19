@@ -96,7 +96,7 @@ const HELP_SECTIONS = [
         ['My saved people are gone', ['Saved people belong to the login that used this browser last. Sign in with your own login and press "Sync now".', 'Clearing the browser data removes the local copy. The cloud copy comes back after sign-in.']],
         ['Privacy', ['Camera pictures stay on your device. Only your saved people (and your settings) go to your cloud account, encrypted with your password.', 'Visit log and mood history stay in this browser.']],
         ['On a phone', ['The bar at the bottom has 5 pages: Live (camera and main switches), People (Face ID and saved people), Mood, Watch (People Watch and the log) and More (photo, games, booth, this guide).', 'A box with a ▸ is folded: tap its title to open it.', 'Rarely used settings are behind a "⚙ ... ▸" button.', 'Use "Flip Camera" for the back camera. Eco speed is best.']],
-        ['On a wide screen', ['On a wide window the page turns into columns, so the camera stays in view while you scroll the settings.', 'Very wide (1600 px and more): saved people on the left, camera in the middle, everything else on the right. Medium (1280 px and more): camera on the left, settings on the right.', 'The "Layout: Columns" button at the top switches back to the old one-column page ("Layout: Classic"). Your choice is remembered.', 'In columns the picture fills its column, so "Size" and "Pin on Top" are hidden. "Full Screen" works as before.']]
+        ['On a wide screen', ['On a wide window the page turns into columns, so the camera stays in view while you scroll the settings.', 'Very wide (1600 px and more): saved people on the left, camera in the middle, everything else on the right. Medium (1280 px and more): camera on the left, settings on the right.', 'The "Layout: Columns" button at the top opens a small menu. ◀ ▶ move a section left or right, so the camera can be in the middle, on the left or on the right.', 'Untick a section to hide it: the others take its room. With only one section ticked it gets the full page. Hiding switches nothing off: a hidden camera keeps running.', '"Classic" in the same menu gives the old one-column page, "Reset layout" puts everything back. Your choices are remembered on this computer.', 'In columns the picture fills its column, so "Size" and "Pin on Top" are hidden. "Full Screen" works as before.']]
     ] }
 ];
 
@@ -172,6 +172,7 @@ function helpGoTo(sec) {
     const node = el(sec.target);
     if (!node) return;
     mobileReveal(node);      // phone layout (js/mobile.js): the right page, the box unfolded
+    wideReveal(node);        // wide layout (js/wide.js): a hidden section is shown again
     setTimeout(() => {
         node.scrollIntoView({ behavior: 'smooth', block: 'center' });
         node.classList.add('ring-2', 'ring-amber-400');
