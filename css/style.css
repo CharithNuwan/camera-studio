@@ -1,0 +1,53 @@
+/* Camera Studio - page styles (Tailwind classes come from the Tailwind script in index.html) */
+body {
+    background: #060913;
+    color: #e2e8f0;
+    font-family: 'Inter', system-ui, sans-serif;
+    min-height: 100vh;
+}
+input[type="range"] { accent-color: #6366f1; }
+.video-mirrored { transform: scaleX(-1); }
+.thin-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
+.thin-scroll::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.5); border-radius: 9999px; }
+.thin-scroll::-webkit-scrollbar-thumb { background: rgba(99, 102, 241, 0.5); border-radius: 9999px; }
+.drop-active { border-color: #6366f1 !important; background-color: rgba(79, 70, 229, 0.14) !important; }
+@keyframes stampPop {
+    0% { transform: scale(2.1) rotate(-12deg); opacity: 0; }
+    60% { transform: scale(0.95) rotate(-5deg); opacity: 1; }
+    100% { transform: scale(1) rotate(-7deg); opacity: 1; }
+}
+.stamp-pop { animation: stampPop 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+
+/* ---- v19: camera frame (shape / size / fit come from the "Camera Frame" bar) ---- */
+:root { --vhu: 1vh; --vhd: 1vh; }
+@supports (height: 1svh) { :root { --vhu: 1svh; --vhd: 1dvh; } }
+#cameraStage {
+    --stage-ar: 1.7778; --stage-scale: 0.75; --stage-maxvh: 85;
+    width: calc(min(100%, calc(var(--stage-maxvh) * var(--vhu) * var(--stage-ar))) * var(--stage-scale));
+    aspect-ratio: var(--stage-ar);
+    margin-left: auto; margin-right: auto;
+}
+#stageDock.is-pinned {
+    position: sticky; top: 0; z-index: 30; padding: 6px 0;
+    background: #060913; box-shadow: 0 12px 18px -14px rgba(0, 0, 0, 0.95);
+}
+#stageDock.is-full {
+    position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 45; margin: 0 !important; padding: 0;
+    background: #000; display: flex; align-items: center; justify-content: center;
+}
+#stageDock.is-full #cameraStage {
+    width: min(100vw, calc(100 * var(--vhd) * var(--stage-ar)));
+    border-radius: 0; border-width: 0;
+}
+body.stage-full-open { overflow: hidden; }
+
+/* ---- v19: phone-friendly touches ---- */
+button, select, label, input, summary { touch-action: manipulation; }
+@media (max-width: 640px) {
+    /* 16px text stops iPhone from zooming the page when a box is tapped */
+    select, input[type="text"], input[type="number"], input[type="search"], textarea { font-size: 16px !important; }
+    .m-touch button, .m-touch select { min-height: 42px; }
+    #actionBar button { flex: 1 1 30%; padding-left: 6px; padding-right: 6px; white-space: nowrap; }
+    #actionBar select { flex: 1 1 100%; }
+    #frameBar select { flex: 1 1 0; min-width: 0; }
+}
