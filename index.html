@@ -131,6 +131,7 @@
                         <div class="text-[10px] font-bold uppercase tracking-wide text-slate-400">Sections: ◀ ▶ move, tick = show</div>
                         <div id="wideRows" class="space-y-1.5"></div>
                         <p id="wideMenuHint" class="text-[10px] leading-snug text-slate-400"></p>
+                        <p class="text-[10px] leading-snug text-slate-400">↔ Drag the line between two sections to change their width. Double-click the line for the normal width.</p>
                         <button id="wideResetBtn" type="button" class="w-full px-2 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 font-semibold text-slate-300 cursor-pointer">Reset layout</button>
                     </div>
                 </span>
@@ -156,6 +157,9 @@
             <div id="widePeople" class="wide-col thin-scroll"></div>
             <div id="wideCam" class="wide-col thin-scroll"></div>
             <div id="wideMain" class="wide-col thin-scroll"></div>
+            <!-- the lines between the sections: drag to resize (js/wide.js) -->
+            <div class="wide-bar w-hide" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize the sections" title="Drag to resize. Double-click: normal width"></div>
+            <div class="wide-bar w-hide" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize the sections" title="Drag to resize. Double-click: normal width"></div>
         </div>
 
         <!-- Live Camera Stage (v19: sits in its own dock so it can be pinned on top or shown full screen) -->

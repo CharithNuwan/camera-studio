@@ -13,11 +13,15 @@
 // back exactly where they were when the window gets smaller or the user picks the classic layout.
 // The page keeps its normal scrolling (fastest for the browser); the header, the camera column, the
 // people column and the tab bar are "sticky", so they stay in view.
+// The line between two sections can be dragged to resize them (double-click: normal width again).
 // The look is in css/style.css ("w-cols", "w-two", "w-three" on <body>). Nothing here touches the AI loop.
 // =========================================================================
-const WIDE_KEY = 'camera_studio_wide_v1';           // {classic, order, hide} - kept per browser, not synced
+const WIDE_KEY = 'camera_studio_wide_v1';           // {classic, order, hide, size} - kept per browser, not synced
+const WIDE_MIN = 320;                               // px: no section can be dragged narrower than this
+const WIDE_STEP = 24;                               // px per arrow key on a line
 const wideMqTwo = window.matchMedia('(min-width: 1280px)'), wideMqThree = window.matchMedia('(min-width: 1600px)');
 const widePeople = el('widePeople'), wideCam = el('wideCam'), wideMain = el('wideMain'), wideGrid = el('wideGrid');
+const wideBars = Array.from(wideGrid.querySelectorAll('.wide-bar'));
 const wideToggleBtn = el('wideToggleBtn'), wideMenu = el('wideMenu'), wideRows = el('wideRows'), wideMenuHint = el('wideMenuHint');
 const wideColsBtn = el('wideColsBtn'), wideClassicBtn = el('wideClassicBtn'), wideResetBtn = el('wideResetBtn');
 const WIDE_SECTIONS = { people: { col: widePeople, label: 'People' }, cam: { col: wideCam, label: 'Camera' }, main: { col: wideMain, label: 'Settings' } };
@@ -29,7 +33,8 @@ const WIDE_PLAN = {
 };
 let wideMode = 'off';                 // 'off' | 'two' | 'three'
 let wideMoved = [];                   // [block, marker left at its old place]
-let wideCfg = { classic: false, order: WIDE_ORDER.slice(), hide: {} };
+// size: widths the user dragged, one entry per set of shown sections: { 'cam+main': { cam: 0.4, main: 0.6 } }
+let wideCfg = { classic: false, order: WIDE_ORDER.slice(), hide: {}, size: {} };
 try {
     const raw = localStorage.getItem(WIDE_KEY);
     if (raw === 'classic') wideCfg.classic = true;                   // what the first version stored
@@ -38,6 +43,7 @@ try {
         wideCfg.classic = c.classic === true;
         if (Array.isArray(c.order) && c.order.length === 3 && WIDE_ORDER.every(s => c.order.includes(s))) wideCfg.order = c.order.slice();
         WIDE_ORDER.forEach(s => { if (c.hide && c.hide[s] === true) wideCfg.hide[s] = true; });
+        if (c.size && typeof c.size === 'object') wideCfg.size = c.size;
     }
 } catch (_) {}
 function wideSave() { try { localStorage.setItem(WIDE_KEY, JSON.stringify(wideCfg)); } catch (_) {} }
@@ -50,6 +56,22 @@ function wideShown() {
     return shown.length ? shown : ['main'];          // never an empty page
 }
 
+// Widths. share = what the user dragged ({section: part of the page}), or null = the normal widths.
+function wideSizeKey(shown) { return shown.slice().sort().join('+'); }
+function wideSizeFor(shown) {
+    const share = wideCfg.size[wideSizeKey(shown)];
+    return (shown.length > 1 && share && shown.every(s => share[s] > 0 && share[s] < 1)) ? share : null;
+}
+function wideTemplate(shown, share) {
+    const narrow = shown.includes('people') ? 'people' : 'cam';      // with two sections: this one is the smaller one
+    return shown.map(s => {
+        if (shown.length === 1) return 'minmax(0, 1fr)';
+        if (share) return `minmax(${WIDE_MIN}px, ${(share[s] * 100).toFixed(2)}fr)`;
+        if (shown.length === 2) return s === narrow ? 'minmax(400px, 5fr)' : 'minmax(0, 7fr)';
+        return s === 'cam' ? 'minmax(480px, 1.2fr)' : 'minmax(380px, 1fr)';
+    }).join(' 16px ');
+}
+
 function wideRestore() {
     wideMoved.reverse().forEach(([node, mark]) => { mark.parentNode.insertBefore(node, mark); mark.remove(); });
     wideMoved = [];
@@ -58,16 +80,13 @@ function wideRestore() {
 function wideLayout() {
     if (wideMode === 'off') { wideGrid.style.gridTemplateColumns = ''; document.body.classList.remove('w-cam-big'); return; }
     const shown = wideShown();
-    const narrow = shown.includes('people') ? 'people' : 'cam';      // with two sections: this one is the smaller one
-    wideGrid.style.gridTemplateColumns = shown.map(s => {
-        if (shown.length === 1) return 'minmax(0, 1fr)';
-        if (shown.length === 2) return s === narrow ? 'minmax(400px, 5fr)' : 'minmax(0, 7fr)';
-        return s === 'cam' ? 'minmax(480px, 1.2fr)' : 'minmax(380px, 1fr)';
-    }).join(' ');
+    wideGrid.style.gridTemplateColumns = wideTemplate(shown, wideSizeFor(shown));
+    // a line sits between every two shown sections: section, line, section, line, section
     WIDE_ORDER.forEach(s => {
         const col = WIDE_SECTIONS[s].col, at = shown.indexOf(s);
-        col.classList.toggle('w-hide', at < 0); col.style.order = String(Math.max(at, 0));
+        col.classList.toggle('w-hide', at < 0); col.style.order = String(Math.max(at, 0) * 2);
     });
+    wideBars.forEach((bar, k) => { bar.classList.toggle('w-hide', k >= shown.length - 1); bar.style.order = String(k * 2 + 1); });
     // Settings hidden: the camera has the big part of the page, so the picture may be bigger
     document.body.classList.toggle('w-cam-big', shown.includes('cam') && !shown.includes('main'));
     // the camera picture has a new size: the drawing layer follows
@@ -153,7 +172,7 @@ function wideMenuClose() { wideMenu.classList.add('hidden'); wideToggleBtn.setAt
 wideToggleBtn.addEventListener('click', () => { if (wideMenu.classList.contains('hidden')) wideMenuOpen(); else wideMenuClose(); });
 wideColsBtn.addEventListener('click', () => { wideCfg.classic = false; wideSave(); wideApply(); });
 wideClassicBtn.addEventListener('click', () => { wideCfg.classic = true; wideSave(); wideApply(); });
-wideResetBtn.addEventListener('click', () => { wideCfg = { classic: false, order: WIDE_ORDER.slice(), hide: {} }; wideSave(); wideApply(); });
+wideResetBtn.addEventListener('click', () => { wideCfg = { classic: false, order: WIDE_ORDER.slice(), hide: {}, size: {} }; wideSave(); wideApply(); });
 wideRows.addEventListener('click', e => {
     const b = e.target.closest('[data-wide-move]');
     if (!b || b.disabled) return;
@@ -171,6 +190,61 @@ wideRows.addEventListener('change', e => {
 });
 document.addEventListener('click', e => { if (!wideMenu.classList.contains('hidden') && !e.composedPath().includes(wideMenu) && e.target !== wideToggleBtn) wideMenuClose(); });      // composedPath: a clicked row is rebuilt before this runs
 document.addEventListener('keydown', e => { if (e.key === 'Escape') wideMenuClose(); });
+
+// ---- drag a line to resize the two sections beside it ----
+let wideDrag = null, wideSyncQueued = false;
+function wideSyncSoon() {       // the camera picture changes size while dragging: its drawing layer follows, once per screen refresh
+    if (wideSyncQueued) return;
+    wideSyncQueued = true;
+    requestAnimationFrame(() => { wideSyncQueued = false; syncCanvasSizes(); redrawCurrentOverlay(); });
+}
+function wideDragStart(k, x) {
+    const shown = wideShown();
+    if (wideMode === 'off' || k >= shown.length - 1) return null;
+    return { k, x, shown, widths: shown.map(s => WIDE_SECTIONS[s].col.getBoundingClientRect().width), share: null };
+}
+// Moves line d.k by dx pixels: the section on its left grows, the one on its right shrinks (or the other way round)
+function wideDragTo(d, dx) {
+    const left = d.widths[d.k], pair = left + d.widths[d.k + 1];
+    if (pair < WIDE_MIN * 2) return;
+    const widths = d.widths.slice();
+    widths[d.k] = Math.min(Math.max(left + dx, WIDE_MIN), pair - WIDE_MIN); widths[d.k + 1] = pair - widths[d.k];
+    const sum = widths.reduce((a, b) => a + b, 0);
+    d.share = {};
+    d.shown.forEach((s, i) => { d.share[s] = Number((widths[i] / sum).toFixed(4)); });
+    wideGrid.style.gridTemplateColumns = wideTemplate(d.shown, d.share);
+    wideSyncSoon();
+}
+function wideDragEnd(d) {
+    if (d.share) { wideCfg.size[wideSizeKey(d.shown)] = d.share; wideSave(); }
+    wideLayout();
+}
+wideBars.forEach((bar, k) => {
+    bar.addEventListener('pointerdown', e => {
+        if (e.button !== 0) return;
+        wideDrag = wideDragStart(k, e.clientX);
+        if (!wideDrag) return;
+        e.preventDefault();          // no text selection while dragging
+        bar.classList.add('is-drag'); document.body.classList.add('w-dragging');
+    });
+    bar.addEventListener('dblclick', () => { delete wideCfg.size[wideSizeKey(wideShown())]; wideSave(); wideLayout(); });
+    bar.addEventListener('keydown', e => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        const d = wideDragStart(k, 0);
+        if (!d) return;
+        e.preventDefault(); wideDragTo(d, e.key === 'ArrowLeft' ? -WIDE_STEP : WIDE_STEP); wideDragEnd(d);
+    });
+});
+// move and release are watched on the window, so the drag goes on when the mouse leaves the thin line
+window.addEventListener('pointermove', e => { if (wideDrag) wideDragTo(wideDrag, e.clientX - wideDrag.x); });
+function wideDragStop() {
+    if (!wideDrag) return;
+    const d = wideDrag; wideDrag = null;
+    wideBars.forEach(b => b.classList.remove('is-drag')); document.body.classList.remove('w-dragging');
+    wideDragEnd(d);
+}
+window.addEventListener('pointerup', wideDragStop);
+window.addEventListener('pointercancel', wideDragStop);
 
 [wideMqTwo, wideMqThree].forEach(mq => { if (mq.addEventListener) mq.addEventListener('change', wideApply); else if (mq.addListener) mq.addListener(wideApply); });
 // the sticky parts sit right under the header: tell the style sheet how tall the header is
