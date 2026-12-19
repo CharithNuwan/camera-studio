@@ -85,6 +85,7 @@
             <div id="cameraStage" class="relative rounded-2xl bg-slate-900 overflow-hidden select-none border border-slate-800">
                 <video id="videoEl" autoplay playsinline muted class="w-full h-full object-cover hidden"></video>
                 <canvas id="overlayCanvas" class="absolute inset-0 w-full h-full pointer-events-none z-10"></canvas>
+                <canvas id="ghostCanvas" class="hidden absolute inset-0 w-full h-full pointer-events-none" style="z-index: 15"></canvas>
 
                 <!-- Offline Placeholder -->
                 <div id="cameraPlaceholder" class="absolute inset-0 z-20 flex flex-col items-center justify-center text-center p-3 sm:p-6 bg-gradient-to-b from-slate-900/95 to-slate-950">
@@ -263,12 +264,13 @@
         </section>
 
         <!-- Main Navigation Tabs -->
-        <nav class="m-touch grid grid-cols-2 sm:grid-cols-5 gap-1.5 p-1.5 rounded-2xl bg-slate-950 border border-slate-800">
+        <nav class="m-touch grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5 p-1.5 rounded-2xl bg-slate-950 border border-slate-800">
             <button type="button" data-tab="tab-ai" class="studio-tab-btn py-2.5 px-3 rounded-xl text-xs font-bold bg-indigo-600 text-white shadow cursor-pointer transition">AI, Face ID &amp; Log</button>
             <button type="button" data-tab="tab-photo" class="studio-tab-btn py-2.5 px-3 rounded-xl text-xs font-semibold text-slate-400 hover:text-white cursor-pointer transition">Photo Analyzer</button>
             <button type="button" data-tab="tab-lie" class="studio-tab-btn py-2.5 px-3 rounded-xl text-xs font-semibold text-slate-400 hover:text-white cursor-pointer transition">Lie Detector</button>
             <button type="button" data-tab="tab-games" class="studio-tab-btn py-2.5 px-3 rounded-xl text-xs font-semibold text-slate-400 hover:text-white cursor-pointer transition">Games, AR &amp; Themes</button>
             <button type="button" data-tab="tab-booth" class="studio-tab-btn py-2.5 px-3 rounded-xl text-xs font-semibold text-slate-400 hover:text-white cursor-pointer transition">Booth &amp; Boost</button>
+            <button type="button" data-tab="tab-ghost" class="studio-tab-btn py-2.5 px-3 rounded-xl text-xs font-semibold text-slate-400 hover:text-white cursor-pointer transition">Ghost Detector</button>
         </nav>
 
         <!-- =========================================================================
@@ -878,6 +880,72 @@
         </section>
 
         <!-- =========================================================================
+             TAB 6: GHOST DETECTOR (for fun) - all its code is in js/ghost.js
+             ========================================================================= -->
+        <section id="tab-ghost" class="tab-panel hidden space-y-4">
+            <div class="rounded-2xl bg-slate-950 border border-emerald-900/60 p-4 space-y-4">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                        <h3 class="text-sm font-bold text-emerald-300">Ghost Detector <span class="text-[10px] font-semibold text-slate-400">(for fun)</span></h3>
+                        <p class="text-xs text-slate-400 max-w-xl">It reacts to real things: small movements, faint face-like shapes, light changes and, if you allow them, sounds and phone sensors. It finds movement and shapes, not ghosts.</p>
+                    </div>
+                    <button id="ghostStartBtn" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer">Start Watching</button>
+                </div>
+                <p id="ghostStatus" class="text-[10px] font-mono text-slate-400">Start the camera, point it at a quiet room, then press Start Watching.</p>
+
+                <div class="space-y-1.5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold text-slate-200">Spirit energy <span id="ghostEnergyLabel" class="ml-1 text-[11px] font-semibold text-emerald-300">Off</span></span>
+                        <span id="ghostEnergyVal" class="text-xs font-mono text-slate-300">0%</span>
+                    </div>
+                    <div class="w-full h-3 rounded-full bg-slate-800 overflow-hidden"><div id="ghostEnergyBar" class="h-full rounded-full bg-emerald-400" style="width: 0%"></div></div>
+                    <p id="ghostReadout" class="text-[10px] font-mono text-slate-500 min-h-[14px]"></p>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <label class="flex flex-col gap-1 text-xs text-slate-300">
+                        <span class="flex items-center justify-between font-semibold"><span>Sensitivity</span><span id="ghostSensVal" class="font-mono text-emerald-300">5</span></span>
+                        <input id="ghostSensSlider" type="range" min="1" max="10" step="1" value="5" class="accent-emerald-500">
+                        <span class="text-[10px] text-slate-500">Lower it if a dark, grainy picture alerts all the time.</span>
+                    </label>
+                    <label for="ghostNightToggle" class="flex items-center gap-2 text-xs font-semibold text-slate-200 cursor-pointer">
+                        <input id="ghostNightToggle" type="checkbox" checked class="w-4 h-4 rounded accent-emerald-500"> Night-vision look
+                    </label>
+                    <label for="ghostFacesToggle" class="flex items-center gap-2 text-xs font-semibold text-slate-200 cursor-pointer" title="Uses the small face finder with a very low limit, so it also reports faint face-like shapes">
+                        <input id="ghostFacesToggle" type="checkbox" checked class="w-4 h-4 rounded accent-emerald-500"> Look for faint face-like shapes
+                    </label>
+                </div>
+
+                <div class="rounded-xl border border-slate-800 p-3 space-y-2">
+                    <p class="text-xs font-bold text-slate-200">Extra sensors <span class="text-[10px] font-normal text-slate-400">— optional. Each one asks for permission when you press its button, and is switched off again when you stop.</span></p>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <div class="space-y-1">
+                            <button id="ghostMicBtn" type="button" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 hover:bg-slate-700 text-slate-100 text-xs font-semibold cursor-pointer">Use Microphone</button>
+                            <p id="ghostMicStatus" class="text-[10px] font-mono text-slate-400">off</p>
+                        </div>
+                        <div class="space-y-1">
+                            <button id="ghostMotionBtn" type="button" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 hover:bg-slate-700 text-slate-100 text-xs font-semibold cursor-pointer">Use Motion Sensor</button>
+                            <p id="ghostMotionStatus" class="text-[10px] font-mono text-slate-400">off</p>
+                        </div>
+                        <div class="space-y-1">
+                            <button id="ghostEmfBtn" type="button" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 hover:bg-slate-700 text-slate-100 text-xs font-semibold cursor-pointer">Use Magnetic Sensor</button>
+                            <p id="ghostEmfStatus" class="text-[10px] font-mono text-slate-400">off</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="rounded-2xl bg-slate-950 border border-slate-800 p-4 space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                    <h3 class="text-sm font-bold text-emerald-300">Evidence log <span id="ghostLogCount" class="ml-1 text-[10px] font-mono text-slate-400">0 alerts</span></h3>
+                    <button id="ghostClearBtn" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 text-xs font-semibold cursor-pointer">Clear</button>
+                </div>
+                <p class="text-[10px] text-slate-500">The last 24 alerts, each with a picture of the moment. They are kept only until the page is closed.</p>
+                <div id="ghostLog" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2"></div>
+            </div>
+        </section>
+
+        <!-- =========================================================================
              TAB 5: BOOTH, DROWSY ALARM, MOOD CHART & CAMERA BOOST
              ========================================================================= -->
         <section id="tab-booth" class="tab-panel hidden grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -989,6 +1057,7 @@
         js/camera.js    Camera start / stop / flip and the camera frame (shape, size, pin, full screen)
         js/moods.js     Eye and mouth maths, mood scores, face-shape cues, vibe guesses, resting face
         js/mesh.js      Face mesh ("Precise Mood") and the personal mood memory
+        js/ghost.js     "Ghost Detector" tab (for fun) - self-contained, loaded last
         js/overlay.js   Face tracking helpers and everything drawn over the camera picture
         js/games.js     Blinks, drowsy alarm, lie-cue meter, games, photo booth, session log samples
         js/stats.js     Mood chart, session logger and the live numbers shown on the page
@@ -1018,5 +1087,6 @@
     <script src="js/media.js"></script>
     <script src="js/events.js"></script>
     <script src="js/main.js"></script>
+    <script src="js/ghost.js"></script>
 </body>
 </html>
