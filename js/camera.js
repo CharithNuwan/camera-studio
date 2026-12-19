@@ -175,6 +175,7 @@ async function startCamera(deviceId = '', facing = '') {
 }
 
 function stopCamera() {
+    saveMoodMemorySoon(Date.now(), true);      // v22: keep what was learned about people's normal faces
     if (animationFrameId) { cancelAnimationFrame(animationFrameId); animationFrameId = null; }
     if (isRecording) stopRecording();
     if (laughGameActive) finishLaughGame(true);

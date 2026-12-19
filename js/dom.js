@@ -105,6 +105,8 @@ const moodHoldVal = el('moodHoldVal');
 const moodSubtleSlider = el('moodSubtleSlider');
 const moodSubtleVal = el('moodSubtleVal');
 const moodCuesToggle = el('moodCuesToggle');
+const meshMoodToggle = el('meshMoodToggle');
+const moodMemoryToggle = el('moodMemoryToggle');
 const moodCueStatus = el('moodCueStatus');
 const moodValenceVal = el('moodValenceVal');
 const moodValenceBar = el('moodValenceBar');
@@ -172,6 +174,7 @@ const sampleManagerMeta = el('sampleManagerMeta');
 const sampleManagerRenameInput = el('sampleManagerRenameInput');
 const sampleManagerRenameBtn = el('sampleManagerRenameBtn');
 const sampleManagerAddBtn = el('sampleManagerAddBtn');
+const sampleManagerResetMoodBtn = el('sampleManagerResetMoodBtn');
 const sampleManagerCloseBtn = el('sampleManagerCloseBtn');
 const sampleManagerGrid = el('sampleManagerGrid');
 

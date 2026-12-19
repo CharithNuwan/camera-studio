@@ -441,6 +441,22 @@
                                 </div>
                                 <span class="text-xs font-semibold text-emerald-200">Face-Shape Cues</span>
                             </label>
+
+                            <label for="meshMoodToggle" class="flex items-center gap-2 cursor-pointer" title="Loads one more model (a few MB, only the first time). It reads about 50 small face movements - smile, frown, brows, squint, nose - for a finer mood reading.">
+                                <div class="relative inline-flex items-center shrink-0">
+                                    <input id="meshMoodToggle" type="checkbox" class="sr-only peer">
+                                    <div class="w-9 h-5 bg-slate-700 rounded-full peer peer-checked:after:translate-x-4 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-violet-500"></div>
+                                </div>
+                                <span class="text-xs font-semibold text-violet-200">Precise Mood (Face Mesh)</span>
+                            </label>
+
+                            <label for="moodMemoryToggle" class="flex items-center gap-2 cursor-pointer" title="For saved people only: remembers each person's own normal face and how big their expressions get (per head angle), so their mood is read as a change from THEIR normal. Kept with the profile on this device. Reset it per person in Sample Manager.">
+                                <div class="relative inline-flex items-center shrink-0">
+                                    <input id="moodMemoryToggle" type="checkbox" class="sr-only peer">
+                                    <div class="w-9 h-5 bg-slate-700 rounded-full peer peer-checked:after:translate-x-4 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-amber-500"></div>
+                                </div>
+                                <span class="text-xs font-semibold text-amber-200">Personal Mood Memory</span>
+                            </label>
                         </div>
 
                         <div class="flex flex-wrap items-center gap-2">
@@ -570,10 +586,10 @@
                         <input id="autoEnrollUnknownToggle" type="checkbox" class="w-4 h-4 rounded accent-amber-500">
                     </label>
 
-                    <label for="autoImproveProfilesToggle" class="flex items-center justify-between gap-2 cursor-pointer" title="Safely adds missing Front/Left/Right/Up/Down angles and replaces weak samples on strong matches (<= 0.44)">
+                    <label for="autoImproveProfilesToggle" class="flex items-center justify-between gap-2 cursor-pointer" title="Each saved person has 5 angles (Front/Left/Right/Up/Down). Missing angles are learned by themselves while the person is in view, and weak pictures are replaced by sharper ones.">
                         <div>
-                            <p class="text-xs font-bold text-emerald-200">Auto-Improve Profiles</p>
-                            <p class="text-[10px] text-slate-400">Upgrade angles &amp; clarity</p>
+                            <p class="text-xs font-bold text-emerald-200">Growing Profiles</p>
+                            <p class="text-[10px] text-slate-400">Learns missing angles by itself</p>
                         </div>
                         <input id="autoImproveProfilesToggle" type="checkbox" class="w-4 h-4 rounded accent-emerald-500">
                     </label>
@@ -626,6 +642,7 @@
                             <input id="sampleManagerRenameInput" type="text" placeholder="Rename profile..." class="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white w-36">
                             <button id="sampleManagerRenameBtn" type="button" class="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold cursor-pointer">Rename</button>
                             <button id="sampleManagerAddBtn" type="button" class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold cursor-pointer">+ Add Live Angle</button>
+                            <button id="sampleManagerResetMoodBtn" type="button" title="Forget this person's learned normal face (mood memory). It is learned again by itself." class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-amber-500/40 text-amber-200 text-xs font-semibold cursor-pointer">Reset Mood Memory</button>
                             <button id="sampleManagerCloseBtn" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 text-xs font-semibold cursor-pointer">Close</button>
                         </div>
                     </div>
@@ -971,6 +988,7 @@
         js/settings.js  Picture enhancement, quick presets, saved startup defaults
         js/camera.js    Camera start / stop / flip and the camera frame (shape, size, pin, full screen)
         js/moods.js     Eye and mouth maths, mood scores, face-shape cues, vibe guesses, resting face
+        js/mesh.js      Face mesh ("Precise Mood") and the personal mood memory
         js/overlay.js   Face tracking helpers and everything drawn over the camera picture
         js/games.js     Blinks, drowsy alarm, lie-cue meter, games, photo booth, session log samples
         js/stats.js     Mood chart, session logger and the live numbers shown on the page
@@ -991,6 +1009,7 @@
     <script src="js/settings.js"></script>
     <script src="js/camera.js"></script>
     <script src="js/moods.js"></script>
+    <script src="js/mesh.js"></script>
     <script src="js/overlay.js"></script>
     <script src="js/games.js"></script>
     <script src="js/stats.js"></script>

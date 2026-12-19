@@ -62,6 +62,10 @@ const FACE_NET_SIZE = 112;   // input size of the landmark / mood / age nets
 const ID_NET_SIZE = 150;           // input size of the face-recognition net
 const ID_DIST_ALPHA = 0.45;        // how fast a face's "likeness" numbers follow the newest check (smoothing)
 const ID_STICKY_BONUS = 0.03;      // a face keeps the name it already shows unless another name fits clearly better
+// v21 growing angle profile: every saved person has one "slot" per head angle
+const PROFILE_ANGLES = ['Front', 'Left', 'Right', 'Up', 'Down'];
+const PROFILE_ANGLE_CAP = { Front: 4, Left: 3, Right: 3, Up: 3, Down: 3 };   // most pictures kept per angle
+const PROFILE_MAX_SAMPLES = 16;
 const NEW_FACE_SAMPLES = 6;        // clear samples needed before a new person is saved
 const NEW_FACE_ASK_BELOW = 0.62;   // a new face closer than this to a saved person is a "look-alike": ask before saving
 

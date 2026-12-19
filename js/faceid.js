@@ -19,19 +19,26 @@ function makeUnknownIdentity(distance = 999, reason = '', closestName = '') {
     return { name: 'Unknown Person', closestName, distance, confidencePct: 0, matched: false, loading: false, reason, baselineEAR: null, bg: '#be123c', border: '#fb7185' };
 }
 
-function computeBlendedDistance(desc, profile) {
+// How far a face is from a saved person (smaller = more alike). pose = the head angle of this face, if known.
+function computeBlendedDistance(desc, profile, pose) {
     if (!profile.descriptors || !profile.descriptors.length) return 999;
-    const dists = profile.descriptors.map(s => euclideanDistance(desc, s)).sort((a, b) => a - b);
-    const k = Math.min(3, dists.length);
-    let topKSum = 0; for (let i = 0; i < k; i++) topKSum += dists[i];
-    const topKAvg = topKSum / k;
+    const all = profile.descriptors.map(s => euclideanDistance(desc, s));
+    const topAvg = list => { const d = list.slice().sort((a, b) => a - b), k = Math.min(3, d.length); let sum = 0; for (let i = 0; i < k; i++) sum += d[i]; return sum / k; };
+    const topKAvg = topAvg(all);
     const centroidDist = profile.centroid ? euclideanDistance(desc, profile.centroid) : topKAvg;
-    return 0.5 * centroidDist + 0.5 * topKAvg;
+    const base = 0.5 * centroidDist + 0.5 * topKAvg;
+    // v21 angle profile: a turned head is ALSO compared with the pictures saved for that same angle
+    if (!pose || !profile.poseIdx || Object.keys(profile.poseIdx).length < 2 || !profile.poseCentroids || !profile.poseCentroids[pose]) return base;
+    const idx = (profile.poseIdx[pose] || []).filter(i => i < all.length);
+    if (!idx.length) return base;
+    const own = topAvg(idx.map(i => all[i]));
+    if (idx.length === 1) return Math.min(base, (own + base) / 2);        // one picture alone is not trusted fully
+    return Math.min(base, 0.5 * euclideanDistance(desc, profile.poseCentroids[pose]) + 0.5 * own);
 }
 
 // Distance from one face to every active profile (smaller = more alike)
-function computeProfileDistanceRow(desc, activeItems) {
-    return desc ? activeItems.map(item => computeBlendedDistance(desc, item.profile)) : null;
+function computeProfileDistanceRow(desc, activeItems, pose) {
+    return desc ? activeItems.map(item => computeBlendedDistance(desc, item.profile, pose)) : null;
 }
 
 // Gives every face a name from its row of distances. One saved person is given to ONE face only (when
@@ -163,7 +170,7 @@ function openSampleManager(name) {
     activeSampleManagerName = prof.name;
     sampleManagerPanel.classList.remove('hidden');
     sampleManagerTitle.textContent = `Sample Manager — ${prof.name} (${prof.descriptors.length} saved)`;
-    sampleManagerMeta.textContent = `EAR Baseline: ${prof.baselineEAR ? prof.baselineEAR.toFixed(2) : 'Default'} • Resting Face: ${prof.restingBaseline ? 'Calibrated' : 'None'}`;
+    sampleManagerMeta.textContent = `Profile ${getProfileProgressPct(prof)}% • Angles: ${describeProfileAngles(prof)} • Mood memory: ${(isMoodMemoryEnabled || prof.moodMemory) ? getMoodMemoryPct(prof) + '%' : 'off'} • EAR Baseline: ${prof.baselineEAR ? prof.baselineEAR.toFixed(2) : 'Default'} • Resting Face: ${prof.restingBaseline ? 'Calibrated' : 'None'}`;
     sampleManagerRenameInput.value = prof.name;
     sampleManagerGrid.innerHTML = '';
 
@@ -211,7 +218,7 @@ async function upsertProfileSample(name, vector, metaObj, sampleEAR = null) {
     let prof = enrolledProfiles.find(p => p.name.toLowerCase() === cleanName.toLowerCase());
     if (prof) {
         prof.descriptors.push(vector); prof.samplesMeta.push(metaObj);
-        if (prof.descriptors.length > 16) { prof.descriptors.shift(); prof.samplesMeta.shift(); }
+        trimProfileSamples(prof);
         prof.enabled = true;
         if (sampleEAR && sampleEAR >= 0.21 && sampleEAR <= 0.39) {
             prof.baselineEAR = prof.baselineEAR ? (prof.baselineEAR * 0.7 + sampleEAR * 0.3) : sampleEAR;
@@ -270,6 +277,32 @@ function isProfileOnAnotherFace(p, d, tr, allTracks, c) {
     });
 }
 
+// Is another face inside the square that is cut out for this face? (then the picture is not "this person only")
+function isAnotherFaceInIdCrop(tr, allTracks) {
+    const a = tr.idSample && tr.idSample.detBox;
+    if (!a) return false;
+    return allTracks.some(o => {
+        if (o === tr) return false;
+        const b = o.box, inter = Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
+        return inter > 0.1 * Math.min(a.width * a.height, b.width * b.height);
+    });
+}
+
+// What the overlay shows on a face while the app is still learning it: a 0-100% progress (null = nothing to show)
+function getTrackLearnProgress(tr, now) {
+    if (!isFaceRecogEnabled || !tr.identity || tr.identity.loading) return null;
+    if (!tr.identity.matched) {
+        const l = tr.learn;
+        return (l && now - l.ts < 4000) ? { kind: 'new', pct: Math.round(100 * l.n / l.total), wait: Boolean(l.wait) } : null;
+    }
+    if (!isAutoImproveProfilesEnabled && !isMoodMemoryEnabled) return null;
+    const prof = enrolledProfiles.find(p => p.nameLower === tr.identity.name.toLowerCase());
+    if (!prof) return null;
+    const pct = getProfileProgressPct(prof);
+    // a fully captured person shows no progress any more
+    return pct >= 100 ? null : { kind: 'profile', pct };
+}
+
 async function tryAutoEnrollUnknown(dueTracks, allTracks, vw, vh, now) {
     if (!isFaceRecogEnabled) return;
     if (activeFacePrompt && (now - activeFacePrompt.opened) > 45000) await answerFacePrompt(null);   // nobody answered
@@ -282,16 +315,17 @@ async function tryAutoEnrollUnknown(dueTracks, allTracks, vw, vh, now) {
         const forced = Boolean(c && c.forced);
         if (!(isAutoEnrollUnknownEnabled || forced)) continue;
         if (id.reason === 'Too close to call' && !forced) continue;        // one of two saved people, not a new one
-        // A box that touches another face's box gives no clean picture (and may be a second box on that face)
-        if (allTracks.some(o => o !== tr && computeBoxIoU(o.box, tr.box) > 0.12)) continue;
+        // Another face inside the cut-out: no clean "this person only" picture (it may also be a second box on that face)
+        if (isAnotherFaceInIdCrop(tr, allTracks) || allTracks.some(o => o !== tr && computeBoxIoU(o.box, tr.box) > 0.12)) continue;
         if (c && (now < c.snoozeUntil || (activeFacePrompt && activeFacePrompt.cluster === c))) { tr.newFaceQuietUntil = now + 4000; continue; }   // waiting: look less often
 
         // Only clear, bright-enough, front-facing and big-enough pictures are kept
-        const { yaw, pose } = getYawPitchPose(makeLandmarkView(tr.pts));
+        const yaw = s.yaw, pose = s.pose;
         const quality = classifySampleQuality(s.stats, yaw);
         if ((tr.score || 0) < 0.45 || s.box.width < 72 || s.box.height < 72 ||
             quality !== 'Good' || s.stats.sharpness < 85 || s.stats.brightness < 58 || s.stats.brightness > 220) {
             // A face that never gives a clear picture is looked at less often
+            tr.learn = { n: c ? c.samples.length : 0, total: NEW_FACE_SAMPLES, ts: now, wait: true };
             tr.newFaceMiss = (tr.newFaceMiss || 0) + 1;
             if (tr.newFaceMiss >= 8) { tr.newFaceMiss = 0; tr.newFaceQuietUntil = now + 4000; }
             continue;
@@ -303,16 +337,17 @@ async function tryAutoEnrollUnknown(dueTracks, allTracks, vw, vh, now) {
         // How close is this face to every saved person - and is that person's name on ANOTHER face right now?
         const near = {};
         enrolledProfiles.forEach(p => {
-            const d = computeBlendedDistance(s.vec, p);
+            const d = computeBlendedDistance(s.vec, p, pose);
             near[p.nameLower] = { d, other: isProfileOnAnotherFace(p, d, tr, allTracks, c) };
         });
         c.vecs.push(s.vec); if (c.vecs.length > 8) c.vecs.shift();
         c.samples.push({
             vec: s.vec, stats: s.stats, pose, quality, near,
             ear: (tr.metrics && tr.metrics.avgEAR >= 0.21) ? tr.metrics.avgEAR : null,
-            thumb: makeFaceThumbnail(frameCanvas, s.box, vw, vh, 80)
+            thumb: makeFaceThumbnail(frameCanvas, s.box, vw, vh, 80, 0)        // the face only
         });
         c.last = now;
+        tr.learn = { n: c.samples.length, total: NEW_FACE_SAMPLES, ts: now };
         setFaceIdDebug(`Auto-Save: new face, ${c.samples.length}/${NEW_FACE_SAMPLES} clear samples...`, 'Hold still for a moment', 'amber');
         if (c.samples.length >= NEW_FACE_SAMPLES) await finishPendingNewFace(c, now, tr, allTracks);
     }
@@ -326,7 +361,7 @@ async function finishPendingNewFace(c, now, tr, allTracks) {
         // (a person saved while these samples were being collected is measured now)
         const info = c.samples.map(s => {
             if (s.near[p.nameLower]) return s.near[p.nameLower];
-            const d = computeBlendedDistance(s.vec, p);
+            const d = computeBlendedDistance(s.vec, p, s.pose);
             return { d, other: isProfileOnAnotherFace(p, d, tr, allTracks, c) };
         });
         const ds = info.map(x => x.d).sort((a, b) => a - b);
@@ -433,68 +468,63 @@ function findTrackAtStagePoint(clientX, clientY) {
         .sort((a, b) => (a.box.width * a.box.height) - (b.box.width * b.box.height))[0] || null;
 }
 
-// Auto-Improve Profiles: adds a new look to a saved person. v20 safety rules: the name must be steady, this very
-// picture must fit well (<= 0.44), and NO other saved person may be nearly as close (a look-alike must never
-// leak into somebody else's profile).
-async function tryAutoImproveMatchedProfiles(dueTracks, vw, vh, now) {
+// ---- v21: the growing angle profile ----
+// Every saved person has 5 "angle slots" (Front, Left, Right, Up, Down). While a known person is in view, the
+// empty slots are filled by themselves and weak pictures are swapped for sharper ones - today, and again each
+// time the person comes back. Safety rules (one person's face must never leak into another profile): the name
+// must be steady, this very picture must fit the person well (<= 0.44, measured against the angles already
+// saved - so the profile grows in small steps), no other saved person may be nearly as close, and no other
+// face may be inside the picture.
+async function tryAutoImproveMatchedProfiles(dueTracks, allTracks, vw, vh, now) {
     if (!isAutoImproveProfilesEnabled || !isFaceRecogEnabled) return;
     for (const tr of dueTracks) {
         const s = tr.idSample, id = tr.identity;
         if (!s || s.ts !== now || !id || !id.matched || id.distance > 0.44) continue;
         const prof = enrolledProfiles.find(p => p.nameLower === id.name.toLowerCase());
         if (!prof) continue;
-        if (now - (lastAutoImproveByProfile[prof.nameLower] || 0) < 15000) continue;
+        const pose = s.pose, inSlot = (prof.poseIdx && prof.poseIdx[pose]) || [], isNewAngle = !inSlot.length;
+        // a missing angle is taken quickly; everything else is a slow clean-up
+        if (now - (lastAutoImproveByProfile[prof.nameLower] || 0) < (isNewAngle ? 2500 : 15000)) continue;
         if (!(tr.votes.length >= 3 && tr.votes.every(v => v && v.matched && v.name === id.name))) continue;
-        const own = computeBlendedDistance(s.vec, prof);
+        const own = computeBlendedDistance(s.vec, prof, pose);
         if (own > 0.44) continue;
-        const nextBest = Math.min(999, ...enrolledProfiles.filter(p => p !== prof).map(p => computeBlendedDistance(s.vec, p)));
+        const nextBest = Math.min(999, ...enrolledProfiles.filter(p => p !== prof).map(p => computeBlendedDistance(s.vec, p, pose)));
         if (nextBest - own < 0.12) continue;
-        if ((tr.score || 0) < 0.45 || s.box.width < 72 || s.box.height < 72) continue;
-
+        if ((tr.score || 0) < 0.45 || s.box.width < 72 || s.box.height < 72 || Math.abs(s.yaw) > 0.6) continue;
+        if (isAnotherFaceInIdCrop(tr, allTracks)) continue;
         const stats = s.stats;
         if (stats.sharpness < 90 || stats.brightness < 60 || stats.brightness > 218) continue;
 
-        const { yaw, pose } = getYawPitchPose(makeLandmarkView(tr.pts));
         const vec = s.vec;
-        const minExistingDist = Math.min(...prof.descriptors.map(d => euclideanDistance(vec, d)));
-        const existingPoses = new Set(prof.samplesMeta.map(m => m.pose || 'Front'));
-        const fillsMissingPose = !existingPoses.has(pose);
-
-        // Skip near-identical duplicate unless it fills a missing pose
-        if (!fillsMissingPose && minExistingDist < 0.16) continue;
-
         const metaObj = {
-            quality: classifySampleQuality(stats, yaw), pose, sharpness: stats.sharpness, brightness: stats.brightness,
-            thumb: makeFaceThumbnail(frameCanvas, s.box, vw, vh, 80), source: 'auto-improve', createdAt: new Date().toISOString()
+            quality: classifySampleQuality(stats, s.yaw), pose, sharpness: stats.sharpness, brightness: stats.brightness,
+            thumb: makeFaceThumbnail(frameCanvas, s.box, vw, vh, 80, 0), source: 'auto-improve', createdAt: new Date().toISOString()
         };
         const ear = (tr.metrics && tr.metrics.avgEAR >= 0.21) ? tr.metrics.avgEAR : null;
 
-        if (prof.descriptors.length < 14) {
+        // 1. An empty slot, or room left in this slot for a picture that is not a copy of one already there
+        const roomLeft = inSlot.length < PROFILE_ANGLE_CAP[pose] && Math.min(...inSlot.map(i => euclideanDistance(vec, prof.descriptors[i]))) >= 0.16;
+        if (isNewAngle || roomLeft) {
             await upsertProfileSample(prof.name, vec, metaObj, ear);
             lastAutoImproveByProfile[prof.nameLower] = now;
-            showToast(`Auto-improved ${prof.name}: added ${pose} angle (${prof.descriptors.length}/14)`, 'info');
-        } else {
-            // Replace weakest sample (Outlier, Dark, Soft, Imported, or lowest sharpness)
-            let weakIdx = -1, weakScore = Infinity;
-            prof.samplesMeta.forEach((m, idx) => {
-                const isOut = prof.sampleOutlierFlags && prof.sampleOutlierFlags[idx];
-                const sc = isOut ? -1000 : ((m.quality === 'Dark' || m.quality === 'Soft' || m.quality === 'Imported') ? 0 : (m.sharpness || 100));
-                if (sc < weakScore) { weakScore = sc; weakIdx = idx; }
-            });
-            if (weakIdx >= 0 && (weakScore <= 0 || stats.sharpness > weakScore + 35)) {
-                prof.descriptors[weakIdx] = vec;
-                prof.samplesMeta[weakIdx] = metaObj;
+            if (isNewAngle) {
+                const have = getProfileAngles(prof).length, total = PROFILE_ANGLES.length;
+                if (have >= total) showToast(`${prof.name}: profile complete - all ${total} angles learned!`, 'success');
+                else showToast(`${prof.name}: learned the ${pose} angle (${have}/${total})`, 'info');
+            }
+            return;
+        }
+        // 2. The slot is full: a clearly sharper picture takes the place of the weakest one of the SAME angle
+        if (inSlot.length >= PROFILE_ANGLE_CAP[pose]) {
+            const weakIdx = weakestSampleIndex(prof, inSlot), weakScore = sampleStrength(prof, weakIdx);
+            lastAutoImproveByProfile[prof.nameLower] = now;
+            if (weakScore <= 0 || stats.sharpness > weakScore + 35) {
+                prof.descriptors[weakIdx] = vec; prof.samplesMeta[weakIdx] = metaObj;
                 prof.updatedAt = new Date().toISOString();
-                recomputeProfileDerivedStats(prof);
-                await saveProfiles();
-                renderEnrolledProfiles();
-                lastAutoImproveByProfile[prof.nameLower] = now;
-                showToast(`Auto-improved ${prof.name}: upgraded weak sample with sharper ${pose} shot!`, 'info');
-            } else {
-                lastAutoImproveByProfile[prof.nameLower] = now;
+                await saveProfiles(); renderEnrolledProfiles();
+                return;
             }
         }
-        return;
     }
 }
 

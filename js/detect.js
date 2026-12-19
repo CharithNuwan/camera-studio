@@ -47,7 +47,12 @@ async function readTrackFaceIdSample(tr, kx, ky, vw, vh, now) {
     }
     const desc = await runNetOnCanvas(idCropCanvas, t => faceapi.nets.faceRecognitionNet.computeFaceDescriptor(t));
     if (!desc || desc.length !== 128) return null;
-    return { vec: Array.from(desc), box: { x: box.x, y: box.y, width: box.width, height: box.height }, stats, ts: now };
+    const yp = getYawPitchPose(makeLandmarkView(tr.pts));     // head angle of this look (which "slot" it belongs to)
+    return {
+        vec: Array.from(desc), box: { x: box.x, y: box.y, width: box.width, height: box.height },
+        detBox: { x: box.x / kx, y: box.y / ky, width: box.width / kx, height: box.height / ky },
+        stats, pose: yp.pose, yaw: yp.yaw, ts: now
+    };
 }
 
 async function runTrackFaceIdStep(tracks, activeProfiles, kx, ky, vw, vh, sp, now) {
@@ -67,7 +72,7 @@ async function runTrackFaceIdStep(tracks, activeProfiles, kx, ky, vw, vh, sp, no
                 continue;
             }
             tr.idSample = sample;
-            const row = computeProfileDistanceRow(sample.vec, activeProfiles), prev = tr.idDist || {}, next = {};
+            const row = computeProfileDistanceRow(sample.vec, activeProfiles, sample.pose), prev = tr.idDist || {}, next = {};
             activeProfiles.forEach((it, i) => {
                 const key = it.profile.nameLower, old = prev[key];
                 // Smooth over the last looks; a sudden big change (another person stepped in) is taken at once
@@ -81,7 +86,7 @@ async function runTrackFaceIdStep(tracks, activeProfiles, kx, ky, vw, vh, sp, no
         // Self-learning helpers (both use this frame's pictures, so they run before the next frame is grabbed)
         if (!isBusyWithModalFlow) {
             await tryAutoEnrollUnknown(due, ready, vw, vh, now);
-            await tryAutoImproveMatchedProfiles(due, vw, vh, now);
+            await tryAutoImproveMatchedProfiles(due, ready, vw, vh, now);
         }
     } catch (idErr) {
         setFaceIdDebug('Face ID error', (idErr && idErr.message) || '', 'rose');
@@ -370,6 +375,9 @@ async function detectFrame() {
                 activeFaceTracks.forEach(tr => { tr.identity = makeUnknownIdentity(); });
             }
 
+            // v22 "Precise Mood": the face mesh gives every followed face its fine expression numbers
+            if (runExpr && isMoodTrackingEnabled) runFaceMeshStep(activeFaceTracks, targetW, targetH, now);
+
             // ---- 4. Build the face list for the overlay and the panels ----
             for (const tr of activeFaceTracks) {
                 const box = tr.box, metrics = runLM ? (tr.metrics || null) : null;
@@ -380,17 +388,18 @@ async function detectFrame() {
                     identity: isFaceRecogEnabled ? (!idModelReady ? makeLoadingIdentity() : (tr.identity ? tr.identity : (activeProfiles.length || isAutoEnrollUnknownEnabled ? makeLoadingIdentity() : makeUnknownIdentity()))) : null,
                     age: isAgeGenderEnabled ? tr.age : null,
                     gender: isAgeGenderEnabled ? tr.gender : null,
-                    advVibe: null
+                    advVibe: null,
+                    learn: getTrackLearnProgress(tr, now)          // v21: "learning" progress drawn on the face
                 };
                 let smoothed = null;
                 if (runExpr && tr.rawExpr) {
                     smoothed = (tr.exprFresh || !tr.emaScores) ? smoothExpressionsWithEma(tr, tr.rawExpr) : tr.emaScores;
                     tr.exprFresh = false;
                 }
-                const adjusted = applyRestingBaselineAdjustment(smoothed, face);
+                const adjusted = applyMoodMemoryToExpressions(applyRestingBaselineAdjustment(smoothed, face), smoothed, tr, face, now);
                 const closedThresh = getClosedEyeThreshold(face);
                 if (metrics) {
-                    metrics.cues = (runExpr && isMoodTrackingEnabled) ? updateTrackMoodCues(tr, metrics, smoothed, face, now) : null;
+                    metrics.cues = (runExpr && isMoodTrackingEnabled) ? addMeshCues(updateTrackMoodCues(tr, metrics, smoothed, face, now), tr, metrics, now) : null;
                     metrics.stickyKey = tr.stableMoodKey || null;
                 }
                 if (isMoodTrackingEnabled && (adjusted || metrics)) {

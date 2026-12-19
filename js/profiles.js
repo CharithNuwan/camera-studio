@@ -42,6 +42,55 @@ function recomputeProfileDerivedStats(prof) {
         const avg = dists.reduce((a, b) => a + b, 0) / dists.length;
         prof.sampleOutlierFlags = dists.map(d => d > Math.max(0.55, avg + 0.18));
     } else prof.sampleOutlierFlags = prof.descriptors.map(() => false);
+    // v21 angle profile: which pictures belong to which head angle, and a centre point per angle
+    prof.poseIdx = {}; prof.poseCentroids = {};
+    prof.descriptors.forEach((_, i) => { const k = getSamplePose(prof, i); (prof.poseIdx[k] = prof.poseIdx[k] || []).push(i); });
+    Object.keys(prof.poseIdx).forEach(k => { prof.poseCentroids[k] = computeCentroid(prof.poseIdx[k].map(i => prof.descriptors[i])); });
+}
+
+// ---- v21 angle profile helpers ----
+function getSamplePose(prof, i) {
+    const m = prof.samplesMeta[i];
+    return (m && PROFILE_ANGLES.includes(m.pose)) ? m.pose : 'Front';
+}
+// The angles this person already has at least one picture of
+function getProfileAngles(prof) {
+    return PROFILE_ANGLES.filter(a => prof.poseIdx && prof.poseIdx[a] && prof.poseIdx[a].length);
+}
+function describeProfileAngles(prof) {
+    const have = getProfileAngles(prof);
+    return `${PROFILE_ANGLES.map(a => `${a} ${have.includes(a) ? '✓' : '–'}`).join('  ')}  (${have.length}/${PROFILE_ANGLES.length})`;
+}
+// How much of this person the app has learned, 0-100: head angles (a second picture per angle counts a bit
+// more) and - when Personal Mood Memory is on - their normal face for Front / Left / Right.
+function getProfileProgressPct(prof) {
+    const face = PROFILE_ANGLES.reduce((s, a) => { const c = ((prof.poseIdx && prof.poseIdx[a]) || []).length; return s + (c >= 2 ? 1 : (c === 1 ? 0.7 : 0)); }, 0) / PROFILE_ANGLES.length;
+    if (!isMoodMemoryEnabled) return Math.round(face * 100);
+    return Math.round(65 * face + 0.35 * getMoodMemoryPct(prof));
+}
+// How good one saved picture is (higher = better; 0 or less = the first to go)
+function sampleStrength(prof, i) {
+    const m = prof.samplesMeta[i] || {};
+    if (prof.sampleOutlierFlags && prof.sampleOutlierFlags.length === prof.descriptors.length && prof.sampleOutlierFlags[i]) return -1000;
+    return (m.quality === 'Dark' || m.quality === 'Soft' || m.quality === 'Imported') ? 0 : (m.sharpness || 100);
+}
+function weakestSampleIndex(prof, indices) {
+    let weak = indices[0], score = Infinity;
+    indices.forEach(i => { const sc = sampleStrength(prof, i); if (sc < score) { score = sc; weak = i; } });
+    return weak;
+}
+// Too many pictures: the angle that is most over its share gives up its weakest one
+// (so a rare angle - one Left picture - is never pushed out by a pile of Front pictures)
+function trimProfileSamples(prof) {
+    while (prof.descriptors.length > PROFILE_MAX_SAMPLES) {
+        const groups = {};
+        prof.descriptors.forEach((_, i) => { const k = getSamplePose(prof, i); (groups[k] = groups[k] || []).push(i); });
+        const over = k => groups[k].length - PROFILE_ANGLE_CAP[k];
+        const k = Object.keys(groups).sort((a, b) => over(b) - over(a))[0];
+        const drop = weakestSampleIndex(prof, groups[k]);
+        prof.descriptors.splice(drop, 1); prof.samplesMeta.splice(drop, 1);
+        if (prof.sampleOutlierFlags) prof.sampleOutlierFlags.splice(drop, 1);
+    }
 }
 
 function normalizeProfile(p, idx = 0) {
@@ -59,6 +108,7 @@ function normalizeProfile(p, idx = 0) {
         colorIdx: typeof p.colorIdx === 'number' ? p.colorIdx : idx,
         baselineEAR: (typeof p.baselineEAR === 'number' && p.baselineEAR >= 0.19 && p.baselineEAR <= 0.42) ? p.baselineEAR : null,
         restingBaseline: (p.restingBaseline && typeof p.restingBaseline === 'object') ? p.restingBaseline : null,
+        moodMemory: (p.moodMemory && typeof p.moodMemory === 'object' && p.moodMemory.v === 1 && p.moodMemory.angles) ? p.moodMemory : null,
         updatedAt: p.updatedAt || new Date().toISOString()
     };
     recomputeProfileDerivedStats(prof);
@@ -116,7 +166,7 @@ async function saveProfiles() {
                 enrolledProfiles.forEach(p => store.put({
                     name: p.name, nameLower: p.nameLower, descriptors: p.descriptors, samplesMeta: p.samplesMeta,
                     enabled: p.enabled !== false, colorIdx: p.colorIdx, baselineEAR: p.baselineEAR,
-                    restingBaseline: p.restingBaseline || null, updatedAt: p.updatedAt
+                    restingBaseline: p.restingBaseline || null, moodMemory: p.moodMemory || null, updatedAt: p.updatedAt
                 }));
                 tx.oncomplete = () => resolve(true); tx.onerror = () => resolve(false);
             } catch (_) { resolve(false); }
@@ -125,7 +175,7 @@ async function saveProfiles() {
         try {
             localStorage.setItem(STORAGE_KEYS.PROFILES_FALLBACK, JSON.stringify(enrolledProfiles.map(p => ({
                 name: p.name, descriptors: p.descriptors, enabled: p.enabled !== false, colorIdx: p.colorIdx,
-                baselineEAR: p.baselineEAR, restingBaseline: p.restingBaseline || null, updatedAt: p.updatedAt
+                baselineEAR: p.baselineEAR, restingBaseline: p.restingBaseline || null, moodMemory: p.moodMemory || null, updatedAt: p.updatedAt
             }))));
         } catch (_) {}
     }
@@ -162,9 +212,10 @@ function computeCropSharpnessAndBrightness(canvas, x, y, w, h) {
     return { brightness: Math.round(sumLum / gray.length), sharpness: Math.round((lapSq / cnt) - mean * mean) };
 }
 
-function makeFaceThumbnail(sourceEl, box, srcW, srcH, size = 84) {
+// pad = how much extra room around the box (0 = the face only, nothing of a neighbour)
+function makeFaceThumbnail(sourceEl, box, srcW, srcH, size = 84, pad = 0.22) {
     try {
-        const px = box.width * 0.22, py = box.height * 0.22;
+        const px = box.width * pad, py = box.height * pad;
         const sx = clamp(box.x - px, 0, srcW - 4), sy = clamp(box.y - py, 0, srcH - 4);
         const sw = clamp(box.width + px * 2, 4, srcW - sx), sh = clamp(box.height + py * 2, 4, srcH - sy);
         const tc = document.createElement('canvas'); tc.width = size; tc.height = size;

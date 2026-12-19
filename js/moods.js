@@ -189,7 +189,7 @@ function orMix(a, b) { return 1 - (1 - clamp(a, 0, 1)) * (1 - clamp(b, 0, 1)); }
 
 function computeAllMoodScores(expr, metrics, closedThresh = 0.205, isStaticPhoto = false) {
     const s = {};
-    const cues = (!isStaticPhoto && isMoodCuesEnabled && metrics && metrics.cues) ? metrics.cues : null;
+    const cues = (!isStaticPhoto && (isMoodCuesEnabled || isMeshMoodEnabled) && metrics && metrics.cues) ? metrics.cues : null;
     const geo = metrics && metrics.geo ? metrics.geo : null;
     if (expr) {
         // Raw net values drive the rules below, boosted values are what gets shown / ranked
@@ -210,6 +210,11 @@ function computeAllMoodScores(expr, metrics, closedThresh = 0.205, isStaticPhoto
             if (rH >= 0.55 && Math.max(cues.mouthOpen, cues.browRaise) >= 0.6) s.excited = Math.min(0.98, 0.5 * rH + 0.5 * Math.max(cues.mouthOpen, cues.browRaise));
             if (cues.frown >= 0.4 && Math.max(cues.furrow, cues.browRaise) >= 0.35 && (rSa + rF) >= 0.10) s.worried = clamp(0.35 + 0.55 * Math.min(cues.frown, Math.max(cues.furrow, cues.browRaise)), 0, 0.95);
             if (cues.browAsym >= 0.4) s.skeptical = clamp(0.35 + 0.55 * cues.browAsym, 0, 0.92);
+            if (cues.mesh) {
+                // v22: evidence only the face mesh can give (nose wrinkle, narrowed eyes)
+                s.disgusted = orMix(s.disgusted, 0.45 * cues.sneer * (1 - cues.smile));
+                s.angry = orMix(s.angry, 0.40 * Math.min(cues.furrow, Math.max(cues.squint, cues.sneer)) * (1 - cues.smile));
+            }
         } else if (rH >= 0.18 && rH < 0.42) {
             // No resting face known (photo / first seconds): old rule, but only when the mouth is visibly lopsided
             const lopsided = !geo || geo.iodPx < 26 || Math.abs(geo.asym) >= 0.035;
@@ -246,7 +251,7 @@ function getMoodSummary(expr, metrics, closedThresh = 0.205, isStaticPhoto = fal
 
 // Small extra hint for the Vibe Guess when the label is Neutral but the face shape moved a little
 function getCueVibeHint(key, metrics) {
-    const c = (isMoodCuesEnabled && metrics && metrics.cues) ? metrics.cues : null;
+    const c = ((isMoodCuesEnabled || isMeshMoodEnabled) && metrics && metrics.cues) ? metrics.cues : null;
     if (!c || key !== 'neutral') return null;
     if (c.smile >= 0.30) return { vibe: 'Guess: Calm with a hint of a smile', emoji: '🙂' };
     if (c.smirk >= 0.40) return { vibe: 'Guess: Calm, slightly amused', emoji: '😏' };
@@ -259,7 +264,7 @@ function getCueVibeHint(key, metrics) {
 // Two simple meters for the mood panel: positivity (-1..1) and energy (0..1)
 function computeValenceEnergy(scores, metrics) {
     if (!scores) return null;
-    const c = (isMoodCuesEnabled && metrics && metrics.cues) ? metrics.cues : null;
+    const c = ((isMoodCuesEnabled || isMeshMoodEnabled) && metrics && metrics.cues) ? metrics.cues : null;
     const pos = Math.max(scores.happy || 0, scores.excited || 0, 0.6 * (scores.smirk || 0));
     const neg = Math.max(scores.sad || 0, scores.angry || 0, scores.fearful || 0, scores.disgusted || 0, scores.worried || 0);
     const valence = clamp(pos - neg + (c ? 0.25 * c.smile - 0.2 * c.frown : 0), -1, 1);

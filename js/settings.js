@@ -55,6 +55,7 @@ function syncTogglesFromState() {
     moodHoldSlider.value = String(moodHoldMs); moodHoldVal.textContent = `${moodHoldMs}ms`;
     moodSubtleSlider.value = String(Math.round(moodSubtleBoost * 100)); moodSubtleVal.textContent = `${Math.round(moodSubtleBoost * 100)}%`;
     moodCuesToggle.checked = isMoodCuesEnabled;
+    meshMoodToggle.checked = isMeshMoodEnabled; moodMemoryToggle.checked = isMoodMemoryEnabled;
     showVibeOnBoxToggle.checked = isShowVibeOnBoxEnabled;
     advancedVibeToggle.checked = isAdvancedVibeEnabled;
     useRestingBaselineToggle.checked = isUseRestingBaselineEnabled;
@@ -71,7 +72,7 @@ function persistStartupDefaultsIfEnabled() {
             liveIdEngine, isShowMatchDistEnabled, isAutoLogEnabled, isLieMeterEnabled,
             isEnhanceEnabled, isTurboMode, isFaceRoiBoostEnabled, speedProfile,
             moodConfidenceFloor, moodEmaAlpha, moodHoldMs, moodSubtleBoost, isMoodCuesEnabled, isShowVibeOnBoxEnabled,
-            isAdvancedVibeEnabled, isUseRestingBaselineEnabled, saveStartupEnabled: true
+            isAdvancedVibeEnabled, isUseRestingBaselineEnabled, angleProfileV21: true, isMeshMoodEnabled, isMoodMemoryEnabled, saveStartupEnabled: true
         }));
     } catch (_) {}
 }
@@ -85,7 +86,8 @@ function loadStartupDefaults() {
         isEyeTrackingEnabled = Boolean(cfg.isEyeTrackingEnabled); isMoodTrackingEnabled = Boolean(cfg.isMoodTrackingEnabled);
         isAgeGenderEnabled = Boolean(cfg.isAgeGenderEnabled); isFaceRecogEnabled = Boolean(cfg.isFaceRecogEnabled);
         isAutoEnrollUnknownEnabled = Boolean(cfg.isAutoEnrollUnknownEnabled);
-        isAutoImproveProfilesEnabled = Boolean(cfg.isAutoImproveProfilesEnabled);
+        // (settings saved before v21 had this off by default: growing profiles start switched on once)
+        isAutoImproveProfilesEnabled = cfg.angleProfileV21 ? Boolean(cfg.isAutoImproveProfilesEnabled) : true;
         if (cfg.liveIdEngine === 'accurate_ssd' || cfg.liveIdEngine === 'fast_tiny') liveIdEngine = cfg.liveIdEngine;
         if (typeof cfg.isShowMatchDistEnabled === 'boolean') isShowMatchDistEnabled = cfg.isShowMatchDistEnabled;
         isAutoLogEnabled = Boolean(cfg.isAutoLogEnabled); isLieMeterEnabled = Boolean(cfg.isLieMeterEnabled);
@@ -97,6 +99,7 @@ function loadStartupDefaults() {
         if (typeof cfg.moodHoldMs === 'number') moodHoldMs = clamp(cfg.moodHoldMs, 0, 1200);
         if (typeof cfg.moodSubtleBoost === 'number') moodSubtleBoost = clamp(cfg.moodSubtleBoost, 0, 1);
         if (typeof cfg.isMoodCuesEnabled === 'boolean') isMoodCuesEnabled = cfg.isMoodCuesEnabled;
+        isMeshMoodEnabled = Boolean(cfg.isMeshMoodEnabled); isMoodMemoryEnabled = Boolean(cfg.isMoodMemoryEnabled);
         if (typeof cfg.isShowVibeOnBoxEnabled === 'boolean') isShowVibeOnBoxEnabled = cfg.isShowVibeOnBoxEnabled;
         if (typeof cfg.isAdvancedVibeEnabled === 'boolean') isAdvancedVibeEnabled = cfg.isAdvancedVibeEnabled;
         if (typeof cfg.isUseRestingBaselineEnabled === 'boolean') isUseRestingBaselineEnabled = cfg.isUseRestingBaselineEnabled;

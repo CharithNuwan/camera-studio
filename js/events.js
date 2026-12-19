@@ -121,6 +121,28 @@ moodCuesToggle.addEventListener('change', e => {
     persistStartupDefaultsIfEnabled(); updateDetectionUI(lastPredictions, lastFaces, lastMoodDetections);
     showToast(isMoodCuesEnabled ? 'Face-Shape Cues ON — learning the resting face automatically.' : 'Face-Shape Cues OFF (AI mood net only).', 'info');
 });
+// v22: face mesh ("Precise Mood") and the personal mood memory
+meshMoodToggle.addEventListener('change', e => {
+    isMeshMoodEnabled = e.target.checked;
+    if (isMeshMoodEnabled) { if (meshState === 'failed') meshState = 'off'; ensureFaceMeshLoaded(); }
+    else liveTracks.forEach(t => { t.meshEma = null; t.meshModel = null; });
+    persistStartupDefaultsIfEnabled(); updateDetectionUI(lastPredictions, lastFaces, lastMoodDetections);
+    showToast(isMeshMoodEnabled ? 'Precise Mood ON — loading the face mesh (first time needs internet)...' : 'Precise Mood OFF.', 'info');
+});
+moodMemoryToggle.addEventListener('change', e => {
+    isMoodMemoryEnabled = e.target.checked;
+    if (!isMoodMemoryEnabled) saveMoodMemorySoon(Date.now(), true);
+    persistStartupDefaultsIfEnabled(); redrawCurrentOverlay(); renderEnrolledProfiles();
+    showToast(isMoodMemoryEnabled ? `Personal Mood Memory ON — learns the normal face of saved people${isFaceRecogEnabled ? '' : ' (switch Face ID on to use it)'}.` : 'Personal Mood Memory OFF (nothing is learned or used).', 'info');
+});
+sampleManagerResetMoodBtn.addEventListener('click', safe(async () => {
+    const prof = activeSampleManagerName ? enrolledProfiles.find(p => p.nameLower === activeSampleManagerName.toLowerCase()) : null;
+    if (!prof) return;
+    prof.moodMemory = null; prof.updatedAt = new Date().toISOString();
+    liveTracks.forEach(t => { t.meshModel = null; });
+    await saveProfiles(); renderEnrolledProfiles();
+    showToast(`Mood memory of ${prof.name} cleared. It is learned again by itself.`, 'info');
+}));
 moodSensitivityResetBtn.addEventListener('click', () => {
     moodConfidenceFloor = 0.25; moodEmaAlpha = 0.38; moodHoldMs = 650; moodSubtleBoost = 0.40;
     syncTogglesFromState(); persistStartupDefaultsIfEnabled(); redrawCurrentOverlay();
@@ -203,7 +225,7 @@ const renameActiveProfile = safe(async () => {
     if (target) {
         if (!window.confirm(`"${target.name}" already exists. Join "${prof.name}" into "${target.name}" (same person)?`)) return;
         target.descriptors.push(...prof.descriptors); target.samplesMeta.push(...prof.samplesMeta);
-        while (target.descriptors.length > 16) { target.descriptors.shift(); target.samplesMeta.shift(); }
+        trimProfileSamples(target);
         if (!target.baselineEAR && prof.baselineEAR) target.baselineEAR = prof.baselineEAR;
         if (!target.restingBaseline && prof.restingBaseline) target.restingBaseline = prof.restingBaseline;
         target.enabled = true; target.updatedAt = new Date().toISOString();
@@ -313,7 +335,7 @@ autoEnrollUnknownToggle.addEventListener('change', e => {
 });
 autoImproveProfilesToggle.addEventListener('change', e => {
     isAutoImproveProfilesEnabled = e.target.checked; persistStartupDefaultsIfEnabled();
-    showToast(isAutoImproveProfilesEnabled ? 'Auto-Improve Profiles ON (learns clearer & side/up/down angles)' : 'Auto-Improve Profiles OFF', 'info');
+    showToast(isAutoImproveProfilesEnabled ? 'Growing Profiles ON (learns missing angles & sharper pictures by itself)' : 'Growing Profiles OFF', 'info');
 });
 showUnknownToggle.addEventListener('change', e => {
     isShowUnknownEnabled = e.target.checked; faceFilterMode = isShowUnknownEnabled ? 'all' : 'selected_only'; faceFilterModeSelect.value = faceFilterMode;

@@ -153,6 +153,7 @@ function updateMoodInsightWidgets(scores, primaryMood, metrics) {
         else if (st === 'needcal') cueText = 'Shape cues: press "Calibrate Resting Face" to start';
         else cueText = 'Shape cues: learning your resting face...';
     }
+    if (isMeshMoodEnabled) cueText = describeMeshStatus(metrics);
     setText(moodCueStatus, cueText);
 
     if (isMoodTrackingEnabled && currentStream && isDetectionEnabled && (now - lastMoodTimelinePushTs) >= 250) {

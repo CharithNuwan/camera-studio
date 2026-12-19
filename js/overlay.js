@@ -258,6 +258,18 @@ function drawFaceAndEyesOnCanvas(ctx, width, height, useCoverFit) {
                 drawPill(moodLabel, moodInfo.bg, true);
             }
 
+            // v22: learning progress (0-100%) inside the bottom of the face box; a fully captured person shows nothing
+            if (face.learn && w >= 40) {
+                const L = face.learn, isNew = L.kind === 'new', bx0 = x + 6, bw = w - 12, by0 = y + h - 10;
+                const label = isNew ? (L.wait ? `New person ${L.pct}% • look at the camera` : `Learning new person ${L.pct}%`) : `Profile ${L.pct}%`;
+                ctx.font = '700 10px Inter, sans-serif';
+                const lw = ctx.measureText(label).width + 10, lx = clamp(x + (w - lw) / 2, 4, Math.max(4, width - lw - 4)), ly = by0 - 19;
+                ctx.fillStyle = 'rgba(2,6,23,0.75)'; drawRoundedRectPath(ctx, lx, ly, lw, 15, 5); ctx.fill();
+                ctx.fillStyle = isNew ? '#fcd34d' : '#6ee7b7'; ctx.textBaseline = 'middle'; ctx.fillText(label, lx + 5, ly + 8);
+                ctx.fillStyle = 'rgba(2,6,23,0.75)'; drawRoundedRectPath(ctx, bx0, by0, bw, 5, 2.5); ctx.fill();
+                if (L.pct > 0) { ctx.fillStyle = isNew ? '#f59e0b' : '#10b981'; drawRoundedRectPath(ctx, bx0, by0, Math.max(5, bw * Math.min(1, L.pct / 100)), 5, 2.5); ctx.fill(); }
+            }
+
             if (isEyeTrackingEnabled && face.metrics && privacyMaskMode === 'none') {
                 const lPt = mapPt(face.metrics.leftCenter), rPt = mapPt(face.metrics.rightCenter);
                 if (idx === 0) {
