@@ -315,6 +315,7 @@ async function cloudSignIn(usernameRaw, password) {
         // empty, so one person's faces never end up in another person's cloud copy.
         let owner = null; try { owner = localStorage.getItem(CLOUD_OWNER_KEY); } catch (_) {}
         if (owner && owner !== data.username && enrolledProfiles.length) await cloudApplyList([]);
+        if (owner && owner !== data.username) visitsClearAll();
         try { localStorage.setItem(CLOUD_OWNER_KEY, data.username); } catch (_) {}
         cloudState = { token: data.token, username: data.username, etag: null, names: null, dirty: false, syncedAt: 0, key: cloudB64(rawKey), weak: password.length < CLOUD_STRONG_PASSWORD };
         cloudKeyCache = null; cloudStoreState(); cloudPassInput.value = cloudGatePass.value = ''; cloudUserInput.value = cloudGateUser.value = data.username;

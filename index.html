@@ -742,6 +742,65 @@
                 </div>
             </div>
 
+            <!-- People Watch: counter, visit log, arrival alerts (js/visits.js) -->
+            <div id="visitsCard" class="rounded-2xl bg-slate-950 border border-teal-500/25 p-4 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-teal-300">People Watch</h3>
+                        <span id="visitsCountBadge" class="px-2 py-0.5 rounded-full bg-teal-500/20 text-teal-200 text-[10px] font-mono font-bold">0 visits today</span>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button id="visitsExportBtn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 text-xs font-semibold cursor-pointer">Export Visits CSV</button>
+                        <button id="visitsClearBtn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-rose-300 text-xs font-semibold cursor-pointer">Clear</button>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <div class="rounded-xl bg-slate-900 border border-slate-800 p-2.5 text-center">
+                        <div id="visitsNowVal" class="text-2xl font-black font-mono text-teal-200">0</div>
+                        <div class="text-[10px] uppercase tracking-wider text-slate-400">In view now</div>
+                    </div>
+                    <div class="rounded-xl bg-slate-900 border border-slate-800 p-2.5 text-center">
+                        <div id="visitsPeakVal" class="text-2xl font-black font-mono text-teal-200">0</div>
+                        <div class="text-[10px] uppercase tracking-wider text-slate-400">Most at once today</div>
+                    </div>
+                    <div class="rounded-xl bg-slate-900 border border-slate-800 p-2.5 text-center">
+                        <div id="visitsKnownVal" class="text-2xl font-black font-mono text-teal-200">0</div>
+                        <div class="text-[10px] uppercase tracking-wider text-slate-400">Saved people seen today</div>
+                    </div>
+                    <div class="rounded-xl bg-slate-900 border border-slate-800 p-2.5 text-center">
+                        <div id="visitsUnknownVal" class="text-2xl font-black font-mono text-teal-200">0</div>
+                        <div class="text-[10px] uppercase tracking-wider text-slate-400">Unknown faces now</div>
+                    </div>
+                </div>
+                <div id="visitsList" class="max-h-40 overflow-y-auto thin-scroll rounded-xl bg-slate-900 border border-slate-800 p-2.5 text-[11px] space-y-1">
+                    <p class="text-slate-500">Nobody logged yet today.</p>
+                </div>
+                <div class="rounded-xl bg-slate-900 border border-slate-800 p-2.5 space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Alert me when</span>
+                        <div class="flex flex-wrap items-center gap-4">
+                        <label for="visitsAlertUnknown" class="flex items-center gap-2 cursor-pointer text-xs text-slate-300">
+                            <span>An unknown person appears</span>
+                            <div class="relative inline-flex items-center">
+                                <input id="visitsAlertUnknown" type="checkbox" class="sr-only peer">
+                                <div class="w-9 h-5 bg-slate-700 rounded-full peer peer-checked:after:translate-x-4 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-teal-500"></div>
+                            </div>
+                        </label>
+                        <label for="visitsAlertSound" class="flex items-center gap-2 cursor-pointer text-xs text-slate-300">
+                            <span>Sound</span>
+                            <div class="relative inline-flex items-center">
+                                <input id="visitsAlertSound" type="checkbox" class="sr-only peer" checked>
+                                <div class="w-9 h-5 bg-slate-700 rounded-full peer peer-checked:after:translate-x-4 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-teal-500"></div>
+                            </div>
+                        </label>
+                        </div>
+                    </div>
+                    <p class="text-[11px] text-slate-500">Tap a saved person to get an alert when they arrive:</p>
+                    <div id="visitsAlertNames" class="flex flex-wrap gap-1.5"></div>
+                </div>
+                <p class="text-[11px] text-slate-500">The visit log stays in this browser only. A visit ends when the person is not seen for 20 seconds.</p>
+            </div>
+
             <!-- Session Logger -->
             <div class="rounded-2xl bg-slate-950 border border-emerald-500/25 p-4 space-y-3">
                 <div class="flex flex-wrap items-center justify-between gap-2">
@@ -1173,6 +1232,7 @@
     <script src="js/overlay.js"></script>
     <script src="js/games.js"></script>
     <script src="js/stats.js"></script>
+    <script src="js/visits.js"></script>
     <script src="js/detect.js"></script>
     <script src="js/photo.js"></script>
     <script src="js/media.js"></script>

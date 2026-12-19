@@ -2,6 +2,16 @@
 
 Real-Time AI Camera Studio. The app is plain files (`index.html`, `css/`, `js/`) with no build step. Vercel deploys this repo.
 
+## People Watch
+
+A box in the first tab (code in `js/visits.js`). It uses the names and face boxes the live view has already worked out, so it adds no AI work.
+
+- **Counter**: people in view now, the most at once today, how many different saved people were seen today, unknown faces now.
+- **Visit log**: who was seen, from when to when, and for how long. A visit ends when the person is not seen for 20 seconds. "Export Visits CSV" saves the list as a file.
+- **Alerts**: a message and a sound when a chosen saved person arrives, or when an unknown person appears. The same alert does not repeat within one minute.
+
+The visit log and alert choices stay in this browser only (they are not sent to the cloud account). Names are logged only while Face ID is on.
+
 ## Cloud account
 
 On the Vercel site the app opens with a login screen. A device stays signed in until "Sign out" is pressed (header, or Face ID panel → Cloud Account). From a local file or localhost there is no cloud, so the app opens without the login screen.

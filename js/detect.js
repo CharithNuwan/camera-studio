@@ -471,6 +471,7 @@ async function detectFrame() {
         updateLieCueMeter(visibleFaces, primaryMood);
         updateGamesAndBooth(visibleFaces, visibleMoods, primaryMood);
         logSessionSample(visibleFaces, primaryMood);
+        visitsUpdate(lastFaces, isFullBodyEnabled ? personPreds.length : 0, Date.now());
 
         redrawCurrentOverlay();
         // Side panels refresh a few times per second (at once when a face, name or mood changes)
