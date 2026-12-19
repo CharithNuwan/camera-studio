@@ -496,7 +496,7 @@
                             <span id="storageModeBadge" class="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-[10px] font-bold text-slate-300">IndexedDB</span>
                             <span id="faceIdStatusBadge" class="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-[10px] font-bold text-slate-300">Face ID: Idle</span>
                         </div>
-                        <p class="text-[11px] text-slate-400 mt-0.5">All face vectors stay 100% locally in your browser. Compatible with <code class="text-indigo-200">face-id-profiles.json</code>.</p>
+                        <p class="text-[11px] text-slate-400 mt-0.5">Saved people are kept in this browser. Sign in below to also keep them, encrypted, in your cloud account. Compatible with <code class="text-indigo-200">face-id-profiles.json</code>.</p>
                     </div>
                     <label for="faceRecogToggle" class="flex items-center gap-2 cursor-pointer">
                         <span class="text-xs font-bold text-indigo-200">Face ID</span>
@@ -505,6 +505,32 @@
                             <div class="w-11 h-6 bg-slate-700 rounded-full peer peer-checked:after:translate-x-5 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-500"></div>
                         </div>
                     </label>
+                </div>
+
+                <!-- Cloud Account (js/cloud.js + api/account.js) -->
+                <div id="cloudPanel" class="rounded-xl bg-slate-900 border border-sky-500/30 p-3 space-y-2">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h4 class="text-[11px] font-bold uppercase tracking-wider text-sky-300">☁ Cloud Account</h4>
+                        <span id="cloudStatusBadge" class="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-[10px] font-bold text-slate-300">Not signed in</span>
+                    </div>
+                    <p id="cloudStatusText" class="text-[11px] text-slate-400">Sign in to keep your saved people in the cloud and get them on every device.</p>
+                    <p id="cloudHint" class="text-[10px] text-slate-500">🔒 Encrypted on this device with your password before upload. Nobody else can read it - and if you forget the password, the cloud copy cannot be opened.</p>
+                    <form id="cloudLoginForm" class="flex flex-wrap items-end gap-2" autocomplete="on">
+                        <div class="flex-1 min-w-[120px]">
+                            <label for="cloudUserInput" class="block text-[10px] uppercase font-bold text-slate-400 mb-1">Username</label>
+                            <input id="cloudUserInput" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+                        </div>
+                        <div class="flex-1 min-w-[120px]">
+                            <label for="cloudPassInput" class="block text-[10px] uppercase font-bold text-slate-400 mb-1">Password</label>
+                            <input id="cloudPassInput" type="password" autocomplete="current-password" maxlength="200" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+                        </div>
+                        <button id="cloudLoginBtn" type="submit" class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-xs font-bold cursor-pointer">Sign in</button>
+                    </form>
+                    <div id="cloudSignedInRow" class="hidden flex flex-wrap gap-2">
+                        <button id="cloudSyncBtn" type="button" class="px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold cursor-pointer">Sync now</button>
+                        <button id="cloudPasswordBtn" type="button" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 hover:bg-slate-700 text-slate-200 text-xs font-semibold cursor-pointer">Change password</button>
+                        <button id="cloudLogoutBtn" type="button" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 hover:bg-slate-700 text-slate-200 text-xs font-semibold cursor-pointer">Sign out</button>
+                    </div>
                 </div>
 
                 <!-- Enroll Controls Row -->
@@ -1065,6 +1091,7 @@
         js/photo.js     Photo Analyzer tab
         js/media.js     Snapshot, video recording and the preview window
         js/events.js    Connects every button, switch and slider to its action
+        js/cloud.js     Cloud account: sign in, keep the saved people in the cloud (server part: api/account.js)
         js/main.js      Start-up: runs once when the page opens
       The js files share one global scope and MUST stay in the order below.
     -->
@@ -1086,6 +1113,7 @@
     <script src="js/photo.js"></script>
     <script src="js/media.js"></script>
     <script src="js/events.js"></script>
+    <script src="js/cloud.js"></script>
     <script src="js/main.js"></script>
     <script src="js/ghost.js"></script>
 </body>

@@ -179,6 +179,7 @@ async function saveProfiles() {
             }))));
         } catch (_) {}
     }
+    cloudNoteLocalChange();   // js/cloud.js: when signed in, the change also goes to the cloud a little later
 }
 
 // =========================================================================

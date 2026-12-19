@@ -1,0 +1,12 @@
+{
+  "name": "camera-studio",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Real-Time AI Camera Studio. The app is plain files (no build step); this file only lists what the server file api/account.js needs.",
+  "engines": {
+    "node": "22.x"
+  },
+  "dependencies": {
+    "@vercel/blob": "^3.0.0"
+  }
+}

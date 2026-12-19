@@ -24,6 +24,7 @@
     updateDetectionUI([], [], []);
     try { await loadProfiles(); } catch (err) { console.warn('Could not load face profiles:', err); }
     renderEnrolledProfiles();
+    cloudInit();
     updateRestingBaselineStatusLabel(null);
     applyStageLayout(false);
     drawPolygraphGraph();

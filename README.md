@@ -1,2 +1,23 @@
 # camera-studio
-camera-studio
+
+Real-Time AI Camera Studio. The app is plain files (`index.html`, `css/`, `js/`) with no build step. Vercel deploys this repo.
+
+## Cloud account
+
+Saved people are kept in the browser. After signing in (Face ID panel → Cloud Account) they are also kept in a private Vercel Blob store, so every device gets the same list.
+
+- `js/cloud.js` — the sign-in panel and the sync in the browser.
+- `api/account.js` — the only server code. Vercel runs it at `/api/account`.
+- `tools/add-user.js` — adds a login or sets a new password (run on your own computer, see the top of that file).
+
+### Encryption
+
+The saved people are encrypted in the browser before upload (AES-256-GCM). The key comes from the password, and the password itself is never sent to the server. The store holds only scrambled data, so a copy of it is useless without the password.
+
+- The encryption is only as strong as the password. Use 10 characters or more.
+- A forgotten password cannot be recovered. The copy in the browser still works; set the login up again with `tools/add-user.js` and the app offers to upload that copy again.
+- To change a known password, use "Change password" in the app (the data stays readable).
+
+Setup on Vercel: connect a **private** Blob store to this project. Nothing else is needed. If sign-in answers "The cloud store did not answer", open the store's connection to the project and tick "Add a read-write token env var", then redeploy.
+
+Never put the Blob read-write token into a file of this repo.
