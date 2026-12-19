@@ -19,6 +19,9 @@
     // ---- settings ----
     const AW = 64, AH = 36, GX = 8, GY = 6;      // motion is measured on a tiny 64x36 copy, in an 8x6 grid of cells
     const RENDER_MS = 66, ANALYSE_MS = 125, FACE_MS = 1500, EVENT_GAP_MS = 6000, MAX_EVENTS = 24;
+    // v41: the room is learned first (what always moves, which patterns look like a face); after that every sign gets a
+    // strength from 0 to 100, and only a sign of MIN_SCORE and more is kept as an alert with a picture.
+    const LEARN_MS = 10000, MIN_SCORE = 70, COMBO_MS = 3000;
 
     const aC = document.createElement('canvas'); aC.width = AW; aC.height = AH;
     const a = aC.getContext('2d', { willReadFrequently: true });
@@ -35,21 +38,46 @@
         running: false, raf: 0, startedAt: 0, lastRender: 0, lastAnalyse: 0, lastFaceTs: 0, faceBusy: false,
         prev: null, noiseEma: 4, lumEma: null, energy: 0, motionPct: 0, blob: null, blobTicks: 0, disturbance: false,
         faces: [], facesTs: 0, events: [], lastEvent: {}, pendingShot: null, shakeUntil: 0, lastTrigger: '',
-        mic: null, motion: null, emf: null
+        mic: null, motion: null, emf: null,
+        learning: false, learnTicks: 0, cellHits: null, mask: null, masked: 0, knownShapes: [], prevFaint: null, weak: 0, weakShown: -1, lastWeak: {}, lastAny: {}
     };
     const sens = () => clamp(Number(ui.sens.value) || 5, 1, 10);
     const setStatus = (node, text, good) => { if (node) { node.textContent = text; node.className = `text-[10px] font-mono ${good === true ? 'text-emerald-300' : good === false ? 'text-rose-300' : 'text-slate-400'}`; } };
     const addEnergy = v => { S.energy = clamp(S.energy + v, 0, 100); };
-    const trigger = (type, label, detail, now, energy) => {
+    // score: how strong this sign is, 0-100 (how far above the learned normal, and for how long)
+    const trigger = (type, label, detail, now, energy, score) => {
         addEnergy(energy); S.lastTrigger = label;
+        if (S.learning) return;                                   // still learning the room: nothing is kept yet
+        // two different signs close together make each other stronger
+        const combo = Object.keys(S.lastAny).some(k => k !== type && now - S.lastAny[k] < COMBO_MS);
+        S.lastAny[type] = now;
+        const sc = Math.round(clamp(score + (combo ? 15 : 0), 0, 100));
+        if (sc < MIN_SCORE) { if (now - (S.lastWeak[type] || 0) > 2000) { S.lastWeak[type] = now; S.weak++; } return; }      // a weak signal is only counted
         if (now - (S.lastEvent[type] || 0) < EVENT_GAP_MS) return;
-        S.lastEvent[type] = now; S.pendingShot = { type, label, detail, ts: now };      // the picture is taken after the next drawing
+        S.lastEvent[type] = now; S.pendingShot = { type, label, detail, ts: now, score: sc };      // the picture is taken after the next drawing
     };
+    const overlap = (p, q) => {      // how much two boxes cover each other, 0-1
+        const w = Math.min(p.x + p.w, q.x + q.w) - Math.max(p.x, q.x), h = Math.min(p.y + p.h, q.y + q.h) - Math.max(p.y, q.y);
+        if (w <= 0 || h <= 0) return 0;
+        return (w * h) / (p.w * p.h + q.w * q.h - w * h);
+    };
+    // End of the learning time: spots that moved again and again (a fan, a screen, a curtain) are ignored from now on
+    function finishLearning() {
+        S.learning = false;
+        const need = Math.max(2, S.learnTicks * 0.2);
+        S.mask = Array.from(S.cellHits, n => n >= need); S.masked = S.mask.filter(Boolean).length;
+        const notes = [];
+        if (S.masked) notes.push(`${S.masked} busy spot${S.masked > 1 ? 's' : ''} ignored`);
+        if (S.knownShapes.length) notes.push(`${S.knownShapes.length} face-like pattern${S.knownShapes.length > 1 ? 's' : ''} ignored`);
+        setStatus(ui.status, S.masked > GX * GY / 2 ? 'Watching, but the room is very busy: too much moves all the time. Try a quieter view.'
+            : `Watching. Room learned${notes.length ? ` (${notes.join(', ')})` : ''}. A picture is kept for alerts of ${MIN_SCORE}% and more.`, true);
+    }
 
     // =====================================================================
     // 1. Measuring: movement, light, faint face-like shapes, optional sensors
     // =====================================================================
     function analyse(now) {
+        if (S.learning && now - S.startedAt >= LEARN_MS) finishLearning();
         a.drawImage(videoEl, 0, 0, AW, AH);
         const d = a.getImageData(0, 0, AW, AH).data, N = AW * AH, gray = new Uint8Array(N);
         let sum = 0;
@@ -68,21 +96,25 @@
             for (let cy = 0; cy < GY; cy++) for (let cx = 0; cx < GX; cx++) {
                 let n = 0;
                 for (let y = cy * ch; y < (cy + 1) * ch; y++) for (let x = cx * cw; x < (cx + 1) * cw; x++) if (diff[y * AW + x] > thr) n++;
+                const busy = n >= cw * ch * 0.25, c = cy * GX + cx;
+                if (S.learning) { if (busy) S.cellHits[c]++; }
+                else if (S.mask && S.mask[c]) continue;                // a spot that always moves in this room
                 activePx += n;
-                if (n >= cw * ch * 0.25) { cells++; if (cx < x0) x0 = cx; if (cx > x1) x1 = cx; if (cy < y0) y0 = cy; if (cy > y1) y1 = cy; }
+                if (busy) { cells++; if (cx < x0) x0 = cx; if (cx > x1) x1 = cx; if (cy < y0) y0 = cy; if (cy > y1) y1 = cy; }
             }
             S.motionPct = 100 * activePx / N;
+            if (S.learning) S.learnTicks++;
             const lumJump = S.lumEma !== null && Math.abs(lum - S.lumEma) > 14;
             S.disturbance = S.motionPct > 45 || lumJump;      // the WHOLE picture changed: a light, or the camera moved
             const deviceMoving = now < S.shakeUntil;
             if (S.disturbance) {
                 S.blob = null; S.blobTicks = 0;
-                if (!deviceMoving) trigger('light', lumJump ? 'Light change' : 'Big disturbance', lumJump ? `brightness ${Math.round(S.lumEma)} → ${Math.round(lum)}` : `${Math.round(S.motionPct)}% of the picture changed`, now, 8);
+                if (!deviceMoving) trigger('light', lumJump ? 'Light change' : 'Big disturbance', lumJump ? `brightness ${Math.round(S.lumEma)} → ${Math.round(lum)}` : `${Math.round(S.motionPct)}% of the picture changed`, now, 8, lumJump ? 55 + Math.min(45, (Math.abs(lum - S.lumEma) - 14) * 2.5) : 50 + Math.min(40, S.motionPct - 45));
             } else if (cells >= 1 && !deviceMoving) {
                 S.blob = { x: x0 / GX, y: y0 / GY, w: (x1 - x0 + 1) / GX, h: (y1 - y0 + 1) / GY, ts: now };
                 S.blobTicks++;
                 addEnergy(clamp(1 + S.motionPct * 0.4, 1, 6));
-                if (S.blobTicks >= 2) trigger('move', 'Movement', `${S.motionPct.toFixed(1)}% of the picture, ${cells} zone${cells > 1 ? 's' : ''}`, now, 4);
+                if (S.blobTicks >= 2) trigger('move', 'Movement', `${S.motionPct.toFixed(1)}% of the picture, ${cells} zone${cells > 1 ? 's' : ''}`, now, 4, 25 + 5 * Math.min(S.blobTicks, 8) + Math.min(35, S.motionPct * 5));      // small and short = weak: it must last about a second, or be bigger
             } else S.blobTicks = 0;
         }
         S.prev = gray;
@@ -95,17 +127,17 @@
             const rms = Math.sqrt(sq / S.mic.buf.length);
             S.mic.level = rms;
             if (S.mic.floor === null) S.mic.floor = rms;
-            const loud = rms > Math.max(S.mic.floor * 3, S.mic.floor + 0.03) * (1.5 - sens() * 0.08);
-            if (loud && S.mic.warm > 8) trigger('sound', 'Sound', `level ${(rms * 100).toFixed(1)} (quiet level ${(S.mic.floor * 100).toFixed(1)})`, now, 12);
+            const loudAt = Math.max(S.mic.floor * 3, S.mic.floor + 0.03) * (1.5 - sens() * 0.08), loud = rms > loudAt;
+            if (loud && S.mic.warm > 8) trigger('sound', 'Sound', `level ${(rms * 100).toFixed(1)} (quiet level ${(S.mic.floor * 100).toFixed(1)})`, now, 12, 45 + Math.min(55, (rms / loudAt - 1) * 40));
             S.mic.floor += (rms - S.mic.floor) * (rms < S.mic.floor ? 0.2 : 0.02); S.mic.warm++;
         }
         if (S.motion && S.motion.bump) {
             const b = S.motion.bump; S.motion.bump = 0;
-            if (now > S.shakeUntil) trigger('bump', 'Vibration', `a small knock was felt (${b.toFixed(2)})`, now, 8);
+            if (now > S.shakeUntil) trigger('bump', 'Vibration', `a small knock was felt (${b.toFixed(2)})`, now, 8, 60 + Math.min(40, b * 15));
         }
         if (S.emf && S.emf.spike) {
             const sp = S.emf.spike; S.emf.spike = 0;
-            trigger('emf', 'Magnetic change', `${sp.toFixed(1)} µT away from the usual ${S.emf.base.toFixed(0)} µT`, now, 18);
+            trigger('emf', 'Magnetic change', `${sp.toFixed(1)} µT away from the usual ${S.emf.base.toFixed(0)} µT`, now, 18, 60 + Math.min(40, sp));
         }
         if (ui.faces.checked && !S.faceBusy && (now - S.lastFaceTs) >= FACE_MS) lookForFaintFaces(now);
         updatePanel(now);
@@ -123,8 +155,15 @@
             const t = Date.now();
             S.faces = (dets || []).slice(0, 6).map(dt => ({ x: dt.box.x / fC.width, y: dt.box.y / fC.height, w: dt.box.width / fC.width, h: dt.box.height / fC.height, score: dt.score, living: dt.score >= 0.5 }));
             S.facesTs = t;
-            const faint = S.faces.filter(f => !f.living).sort((p, q) => q.score - p.score)[0];
-            if (faint && t > S.shakeUntil) trigger('face', 'Face-like shape', `a faint "face" (${Math.round(faint.score * 100)}% sure) where no clear person is`, t, 22);
+            const faintAll = S.faces.filter(f => !f.living);
+            if (S.learning) {      // patterns that look like a face in this room (a poster, a curtain fold): remember where they are
+                faintAll.forEach(f => { if (S.knownShapes.length < 12 && !S.knownShapes.some(k => overlap(k, f) > 0.3)) S.knownShapes.push({ x: f.x, y: f.y, w: f.w, h: f.h }); });
+                return;
+            }
+            const faint = faintAll.filter(f => !S.knownShapes.some(k => overlap(k, f) > 0.3)).sort((p, q) => q.score - p.score)[0];
+            const again = Boolean(faint && S.prevFaint && overlap(S.prevFaint, faint) > 0.3);      // at the same place as in the look before
+            S.prevFaint = faint || null;
+            if (faint && t > S.shakeUntil) trigger('face', 'Face-like shape', `a faint "face" (${Math.round(faint.score * 100)}% sure) where no clear person is`, t, 22, 25 + faint.score * 150 + (again ? 10 : 0));
         } catch (_) { /* the search is optional */ } finally { S.faceBusy = false; }
     }
 
@@ -194,7 +233,7 @@
         }
         // small display: watching time, energy meter
         const secs = Math.floor((Date.now() - S.startedAt) / 1000), mm = String(Math.floor(secs / 60)).padStart(2, '0'), ss = String(secs % 60).padStart(2, '0');
-        tag(`${Math.floor(now / 500) % 2 ? '●' : '○'} WATCHING ${mm}:${ss}`, 8, 8, ink);
+        tag(`${Math.floor(now / 500) % 2 ? '●' : '○'} ${S.learning ? 'LEARNING THE ROOM' : 'WATCHING'} ${mm}:${ss}`, 8, 8, ink);
         const e = Math.round(S.energy), etxt = `ENERGY ${e}%`;
         g.font = '700 11px ui-monospace, Menlo, Consolas, monospace';
         tag(etxt, W - g.measureText(etxt).width - 18, 8, e >= 70 ? '#fca5a5' : e >= 40 ? '#fde68a' : ink);
@@ -223,17 +262,23 @@
         if (S.emf && S.emf.base) parts.push(`magnetic ${S.emf.now.toFixed(0)} µT`);
         if (now < S.shakeUntil) parts.push('device moving');
         ui.readout.textContent = parts.join('  •  ');
+        if (S.learning) setStatus(ui.status, `Learning the room: ${Math.max(0, Math.ceil((LEARN_MS - (now - S.startedAt)) / 1000))} s. Keep the camera still and stay out of the picture.`, null);
+        if (S.weak !== S.weakShown) renderCount();
     }
 
+    function renderCount() {
+        S.weakShown = S.weak;
+        ui.logCount.textContent = `${S.events.length} alert${S.events.length === 1 ? '' : 's'}${S.weak ? ` • ${S.weak} weak signal${S.weak === 1 ? '' : 's'} ignored` : ''}`;
+    }
     function renderLog() {
-        ui.logCount.textContent = `${S.events.length} alert${S.events.length === 1 ? '' : 's'}`;
+        renderCount();
         ui.log.innerHTML = '';
-        if (!S.events.length) { ui.log.innerHTML = '<p class="col-span-full text-xs text-slate-500">No alerts yet. Start watching, then leave the room quiet.</p>'; return; }
+        if (!S.events.length) { ui.log.innerHTML = `<p class="col-span-full text-xs text-slate-500">No alerts yet. After Start the room is learned for ${LEARN_MS / 1000} seconds; then leave it quiet. Only alerts of ${MIN_SCORE}% and more are kept.</p>`; return; }
         S.events.forEach(ev => {
             const card = document.createElement('div'); card.className = 'rounded-xl border border-slate-800 bg-slate-950 p-1.5 flex flex-col gap-1';
             const time = new Date(ev.ts).toLocaleTimeString();
             if (ev.thumb) { const img = document.createElement('img'); img.src = ev.thumb; img.alt = ev.label; img.className = 'w-full aspect-video object-cover rounded-lg'; card.appendChild(img); }
-            const t = document.createElement('p'); t.className = 'text-[11px] font-bold text-emerald-200'; t.textContent = `${time} • ${ev.label}`;
+            const t = document.createElement('p'); t.className = 'text-[11px] font-bold text-emerald-200'; t.textContent = `${time} • ${ev.label}${ev.score ? ` • ${ev.score}%` : ''}`;
             const dsc = document.createElement('p'); dsc.className = 'text-[10px] text-slate-400 leading-snug'; dsc.textContent = ev.detail;
             card.append(t, dsc);
             if (ev.thumb) {
@@ -262,9 +307,10 @@
         if (S.running) return;
         if (!currentStream) { showToast('Start the camera first, then start the Ghost Detector.', 'warn'); return; }
         S.running = true; S.startedAt = Date.now(); S.prev = null; S.lumEma = null; S.energy = 0; S.blob = null; S.faces = []; S.lastEvent = {}; S.noiseEma = 4;
+        S.learning = true; S.learnTicks = 0; S.cellHits = new Uint16Array(GX * GY); S.mask = null; S.masked = 0; S.knownShapes = []; S.prevFaint = null; S.weak = 0; S.lastWeak = {}; S.lastAny = {};
         canvas.classList.remove('hidden');
         startBtn.textContent = 'Stop Watching'; startBtn.className = startBtn.className.replace('bg-emerald-600 hover:bg-emerald-500', 'bg-rose-600 hover:bg-rose-500');
-        setStatus(ui.status, 'Watching... keep the camera still and the room quiet.', true);
+        setStatus(ui.status, `Learning the room: ${LEARN_MS / 1000} s. Keep the camera still and stay out of the picture.`, null);
         if (ui.faces.checked && !modelLoaded.tinyFace) ensureModels(['tinyFace']).catch(() => {});      // only the small face finder
         S.raf = requestAnimationFrame(loop);
     }
@@ -376,11 +422,11 @@
     ui.micBtn.addEventListener('click', () => { toggleMic(); });
     ui.motionBtn.addEventListener('click', () => { toggleMotion(); });
     ui.emfBtn.addEventListener('click', toggleEmf);
-    ui.clearBtn.addEventListener('click', () => { S.events = []; renderLog(); });
+    ui.clearBtn.addEventListener('click', () => { S.events = []; S.weak = 0; renderLog(); });
     // Leaving the tab switches the Ghost Detector off, so it can never disturb the other tabs
     document.querySelectorAll('.studio-tab-btn').forEach(btn => btn.addEventListener('click', () => { if (btn.dataset.tab !== 'tab-ghost') stop(); }));
     renderLog();
 
     // read-only peek for checks
-    window.ghostDetector = { get state() { return { running: S.running, energy: Math.round(S.energy), motionPct: +S.motionPct.toFixed(2), shapes: S.faces.length, alerts: S.events.length, lastAlert: S.events[0] ? S.events[0].label : '', mic: Boolean(S.mic), motion: Boolean(S.motion), emf: Boolean(S.emf) }; } };
+    window.ghostDetector = { get state() { return { running: S.running, energy: Math.round(S.energy), motionPct: +S.motionPct.toFixed(2), shapes: S.faces.length, alerts: S.events.length, lastAlert: S.events[0] ? S.events[0].label : '', learning: S.learning, masked: S.masked, knownShapes: S.knownShapes.length, weak: S.weak, scores: S.events.map(e => e.score), withPicture: S.events.filter(e => e.thumb).length, mic: Boolean(S.mic), motion: Boolean(S.motion), emf: Boolean(S.emf) }; } };
 })();

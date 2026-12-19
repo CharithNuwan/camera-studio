@@ -168,6 +168,19 @@
                 <video id="videoEl" autoplay playsinline muted class="w-full h-full object-cover hidden"></video>
                 <canvas id="overlayCanvas" class="absolute inset-0 w-full h-full pointer-events-none z-10"></canvas>
                 <canvas id="ghostCanvas" class="hidden absolute inset-0 w-full h-full pointer-events-none" style="z-index: 15"></canvas>
+                <!-- Hand signs: what is being held, and how long still (js/hands.js) -->
+                <div id="handPill" class="hidden absolute left-3 top-12 z-30 pointer-events-none px-3 py-1.5 rounded-xl bg-slate-950/85 border border-amber-300/60 shadow-xl">
+                    <div id="handPillText" class="text-xs font-bold text-amber-100 whitespace-nowrap"></div>
+                    <div class="mt-1 h-1.5 w-36 rounded-full bg-slate-800 overflow-hidden"><div id="handPillBar" class="h-full rounded-full bg-amber-300" style="width: 0%"></div></div>
+                </div>
+                <!-- People Watch: the watch zone, and the layer it is drawn on (js/guard.js) -->
+                <div id="zoneBox" class="hidden absolute z-10 pointer-events-none rounded-md border-2 border-dashed border-teal-300 bg-teal-400/5">
+                    <span class="absolute left-1 top-1 px-1.5 py-0.5 rounded bg-slate-950/80 text-[9px] font-bold tracking-wider text-teal-200">WATCH ZONE</span>
+                </div>
+                <div id="zoneDrawLayer" class="hidden absolute inset-0 cursor-crosshair bg-slate-950/30" style="z-index: 25; touch-action: none">
+                    <div class="absolute top-2 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-slate-950/90 border border-teal-400/60 text-[11px] font-bold text-teal-100 pointer-events-none whitespace-nowrap">Drag a box over the area to watch · Esc cancels</div>
+                    <div id="zoneDrawBox" class="hidden absolute rounded-md border-2 border-dashed border-teal-300 bg-teal-400/15 pointer-events-none"></div>
+                </div>
 
                 <!-- Offline Placeholder -->
                 <div id="cameraPlaceholder" class="absolute inset-0 z-20 flex flex-col items-center justify-center text-center p-3 sm:p-6 bg-gradient-to-b from-slate-900/95 to-slate-950">
@@ -848,6 +861,13 @@
                 <div id="visitsList" class="max-h-40 overflow-y-auto thin-scroll rounded-xl bg-slate-900 border border-slate-800 p-2.5 text-[11px] space-y-1">
                     <p class="text-slate-500">Nobody logged yet today.</p>
                 </div>
+                <div id="guardPhotoWrap" class="hidden space-y-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Alert photos <span id="guardPhotoCount" class="font-mono text-slate-500"></span></span>
+                        <button id="guardPhotoClearBtn" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-rose-300 text-[11px] font-semibold cursor-pointer">Delete photos</button>
+                    </div>
+                    <div id="guardPhotoStrip" class="flex gap-2 overflow-x-auto thin-scroll pb-1"></div>
+                </div>
                 <div class="rounded-xl bg-slate-900 border border-slate-800 p-2.5 space-y-2">
                     <div class="flex flex-wrap items-center justify-between gap-3">
                         <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Alert me when</span>
@@ -870,8 +890,61 @@
                     </div>
                     <p class="text-[11px] text-slate-500">Tap a saved person (or a 👥 group) to get an alert when they arrive:</p>
                     <div id="visitsAlertNames" class="flex flex-wrap gap-1.5"></div>
+                    <!-- extras for an alert (js/guard.js): all off until switched on -->
+                    <div class="flex flex-wrap items-center gap-x-4 gap-y-2 pt-2 border-t border-slate-800">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">On an alert also</span>
+                        <label for="guardPhotoToggle" class="flex items-center gap-2 cursor-pointer text-xs text-slate-300">
+                            <span>Save a photo</span>
+                            <div class="relative inline-flex items-center">
+                                <input id="guardPhotoToggle" type="checkbox" class="sr-only peer">
+                                <div class="w-9 h-5 bg-slate-700 rounded-full peer peer-checked:after:translate-x-4 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-teal-500"></div>
+                            </div>
+                        </label>
+                        <label for="guardVoiceToggle" class="flex items-center gap-2 cursor-pointer text-xs text-slate-300">
+                            <span>Say it out loud</span>
+                            <div class="relative inline-flex items-center">
+                                <input id="guardVoiceToggle" type="checkbox" class="sr-only peer">
+                                <div class="w-9 h-5 bg-slate-700 rounded-full peer peer-checked:after:translate-x-4 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-teal-500"></div>
+                            </div>
+                        </label>
+                        <button id="guardVoiceTestBtn" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 text-[11px] font-semibold cursor-pointer">Test voice</button>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-x-3 gap-y-2 pt-2 border-t border-slate-800">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Watch zone</span>
+                        <label for="guardZoneToggle" class="flex items-center gap-2 cursor-pointer text-xs text-slate-300">
+                            <span>Alert only inside the zone</span>
+                            <div class="relative inline-flex items-center">
+                                <input id="guardZoneToggle" type="checkbox" class="sr-only peer">
+                                <div class="w-9 h-5 bg-slate-700 rounded-full peer peer-checked:after:translate-x-4 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-teal-500"></div>
+                            </div>
+                        </label>
+                        <button id="guardZoneDrawBtn" type="button" class="px-2.5 py-1 rounded-lg bg-teal-700 hover:bg-teal-600 border border-teal-500 text-white text-[11px] font-semibold cursor-pointer">Draw zone</button>
+                        <button id="guardZoneRemoveBtn" type="button" class="hidden px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-rose-300 text-[11px] font-semibold cursor-pointer">Remove zone</button>
+                        <span id="guardZoneStatus" class="text-[11px] text-slate-500">No zone yet.</span>
+                    </div>
                 </div>
-                <p class="text-[11px] text-slate-500">The visit log stays in this browser only. A visit ends when the person is not seen for 20 seconds.</p>
+                <p class="text-[11px] text-slate-500">The visit log and the alert photos stay in this browser only. A visit ends when the person is not seen for 20 seconds.</p>
+            </div>
+
+            <!-- Hand signs (experimental, js/hands.js): off until switched on -->
+            <div id="handCard" data-mpage="watch" data-fold="hands" class="rounded-2xl bg-slate-950 border border-amber-500/25 p-4 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-amber-300">Hand Signs</h3>
+                        <span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200 text-[10px] font-bold">Experimental</span>
+                    </div>
+                    <label for="handToggle" class="flex items-center gap-2 cursor-pointer text-xs text-slate-300">
+                        <span>Use hand signs</span>
+                        <div class="relative inline-flex items-center">
+                            <input id="handToggle" type="checkbox" class="sr-only peer">
+                            <div class="w-9 h-5 bg-slate-700 rounded-full peer peer-checked:after:translate-x-4 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-amber-500"></div>
+                        </div>
+                    </label>
+                </div>
+                <p id="handStatus" class="text-[11px] text-slate-400">Off. Nothing is loaded and nothing runs.</p>
+                <p class="text-[11px] text-slate-500">Show a sign to the camera and hold it for one second. Pick what each sign does:</p>
+                <div id="handRows" class="grid grid-cols-1 md:grid-cols-2 gap-1.5"></div>
+                <p class="text-[11px] text-slate-500">After an action the signs rest for 3 seconds. A snapshot by sign is saved straight to your downloads.</p>
             </div>
 
             <!-- Mood History: how long each saved person showed each mood (js/moodlog.js) -->
@@ -1198,7 +1271,7 @@
                     <h3 class="text-sm font-bold text-emerald-300">Evidence log <span id="ghostLogCount" class="ml-1 text-[10px] font-mono text-slate-400">0 alerts</span></h3>
                     <button id="ghostClearBtn" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 text-xs font-semibold cursor-pointer">Clear</button>
                 </div>
-                <p class="text-[10px] text-slate-500">The last 24 alerts, each with a picture of the moment. They are kept only until the page is closed.</p>
+                <p class="text-[10px] text-slate-500">The room is learned for the first 10 seconds. After that the last 24 alerts of 70% strength and more are kept, each with a picture of the moment; weaker signals are only counted. Kept until the page is closed.</p>
                 <div id="ghostLog" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2"></div>
             </div>
         </section>
@@ -1342,12 +1415,14 @@
     <script src="js/games.js"></script>
     <script src="js/stats.js"></script>
     <script src="js/visits.js"></script>
+    <script src="js/guard.js"></script>
     <script src="js/moodlog.js"></script>
     <script src="js/detect.js"></script>
     <script src="js/photo.js"></script>
     <script src="js/media.js"></script>
     <script src="js/events.js"></script>
     <script src="js/people.js"></script>
+    <script src="js/hands.js"></script>
     <script src="js/help.js"></script>
     <script src="js/wide.js"></script>
     <script src="js/mobile.js"></script>

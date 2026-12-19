@@ -9,8 +9,13 @@ A box in the first tab (code in `js/visits.js`). It uses the names and face boxe
 - **Counter**: people in view now, the most at once today, how many different saved people were seen today, unknown faces now.
 - **Visit log**: who was seen, from when to when, and for how long. A visit ends when the person is not seen for 20 seconds. "Export Visits CSV" saves the list as a file.
 - **Alerts**: a message and a sound when a chosen saved person arrives, or when an unknown person appears. The same alert does not repeat within one minute.
+- **Alert extras** (`js/guard.js`, three switches, all off by default): **Save a photo** keeps a small JPEG of the moment with the person marked (IndexedDB `CameraStudioGuard`, the newest 50, this browser only); **Say it out loud** speaks the alert with the browser's built-in voice; **Watch zone** lets the user drag a box on the camera picture, and alerts then fire only for a person whose face is inside it (the counter still counts the whole picture). The zone is stored as parts of the camera picture (`camera_studio_zone_v1`, per device); the three switches are part of the alert settings.
 
 The visit log and alert choices stay in this browser only (they are not sent to the cloud account). Names are logged only while Face ID is on.
+
+## Hand signs (experimental)
+
+`js/hands.js`, a box in the first tab, off until switched on (then nothing is loaded and nothing runs). It uses the MediaPipe Gesture Recognizer from the library the face mesh already loads, plus one model file. Seven signs (thumbs up / down, open palm, fist, victory, pointing up, love you); the user picks one quick action per sign (snapshot, recording, detection, sound, mirror, full screen, next preset, say who is in view). A sign must be held for one second, then the signs rest for three. It has its own slow loop (at most 4 looks a second, fewer on a slow device), so it also works while detection is off. No action deletes data or stops the camera. Settings: `camera_studio_hands_v1`, this browser only.
 
 ## More people features
 

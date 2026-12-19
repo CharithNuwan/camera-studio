@@ -23,7 +23,9 @@ const visitsAlertUnknown = el('visitsAlertUnknown'), visitsAlertSound = el('visi
 
 // day: counters of today | visits: finished and running visits { n: name, s: start, e: last seen, open, max: most unknown faces at once }
 let visitsData = { day: '', peak: 0, known: [], visits: [] };
-let visitsCfg = { unknown: false, sound: true, names: [], groups: [] };   // names / groups: in small letters
+// names / groups: in small letters. photo / voice / zone: the extras of js/guard.js, off until switched on.
+let visitsCfg = { unknown: false, sound: true, names: [], groups: [], photo: false, voice: false, zone: false };
+let visitsInZone = new Map();           // name -> { last, hits, done }: a watched person inside the watch zone
 let visitsPending = new Map();          // name -> { first, last, hits }: seen, but not long enough yet
 let visitsLastAlert = new Map();        // name -> time of the last alert
 let visitsNow = { inView: 0, unknown: 0, ts: 0 };
@@ -44,14 +46,14 @@ function visitsStore() {
 function visitsStoreCfg() { try { localStorage.setItem(VISITS_CFG_KEY, JSON.stringify(visitsCfg)); } catch (_) {} cloudNoteSettingsChange(); }
 function visitsSetCfg(c) {
     const list = v => (Array.isArray(v) ? v.filter(x => typeof x === 'string').slice(0, 300) : []);
-    if (c && typeof c === 'object') visitsCfg = { unknown: c.unknown === true, sound: c.sound !== false, names: list(c.names), groups: list(c.groups) };
+    if (c && typeof c === 'object') visitsCfg = { unknown: c.unknown === true, sound: c.sound !== false, names: list(c.names), groups: list(c.groups), photo: c.photo === true, voice: c.voice === true, zone: c.zone === true };
 }
 function visitsLoad() {
     try {
         const d = JSON.parse(localStorage.getItem(VISITS_KEY) || 'null');
         if (d && Array.isArray(d.visits)) {
             visitsData = { day: String(d.day || ''), peak: Number(d.peak) || 0, known: Array.isArray(d.known) ? d.known.map(String) : [],
-                visits: d.visits.filter(v => v && typeof v.n === 'string' && Number.isFinite(v.s) && Number.isFinite(v.e)).map(v => ({ n: v.n, s: v.s, e: v.e, open: false, max: Number(v.max) || 0 })) };
+                visits: d.visits.filter(v => v && typeof v.n === 'string' && Number.isFinite(v.s) && Number.isFinite(v.e)).map(v => Object.assign({ n: v.n, s: v.s, e: v.e, open: false, max: Number(v.max) || 0 }, Number(v.p) > 0 ? { p: Number(v.p) } : null)) };      // p: the alert photo of this visit, if any
         }
         visitsSetCfg(JSON.parse(localStorage.getItem(VISITS_CFG_KEY) || 'null'));
     } catch (_) {}
@@ -72,6 +74,7 @@ function visitsAlert(name, isUnknown) {
     const prof = isUnknown ? null : enrolledProfiles.find(p => p.name === name);
     const extra = prof ? `${prof.group ? ` (${prof.group})` : ''}${prof.note ? ` — ${prof.note}` : ''}` : '';
     showToast(isUnknown ? '⚠ Unknown person in view' : `🔔 ${name} is here${extra}`, isUnknown ? 'warn' : 'success');
+    guardOnAlert(name, isUnknown);          // js/guard.js: photo and voice, when switched on
     if (!visitsCfg.sound) return;
     if (isUnknown) { playTone(440, 0.16, 'square', 0.09); setTimeout(() => playTone(330, 0.22, 'square', 0.09), 170); }
     else { playTone(784, 0.12, 'sine', 0.11); setTimeout(() => playTone(988, 0.12, 'sine', 0.11), 120); setTimeout(() => playTone(1175, 0.2, 'sine', 0.11), 240); }
@@ -80,13 +83,28 @@ function visitsOpen(name, start, now, max = 0) {
     visitsData.visits.push({ n: name, s: start, e: now, open: true, max });
     if (visitsData.visits.length > VISITS_MAX_KEPT) visitsData.visits.splice(0, visitsData.visits.length - VISITS_MAX_KEPT);
     visitsSaveDue = true;
-    if (name === VISITS_UNKNOWN) { if (visitsCfg.unknown) visitsAlert(name, true); }
-    else {
-        if (!visitsData.known.includes(name)) visitsData.known.push(name);
-        const prof = enrolledProfiles.find(p => p.name === name), grp = prof && prof.group ? prof.group.toLowerCase() : null;
-        if (visitsCfg.names.includes(name.toLowerCase()) || (grp && visitsCfg.groups.includes(grp))) visitsAlert(name, false);
-    }
+    if (name !== VISITS_UNKNOWN && !visitsData.known.includes(name)) visitsData.known.push(name);
+    // with a watch zone the alert waits until the person is inside it (visitsZoneCheck)
+    if (!guardZoneActive() && visitsWantsAlert(name)) visitsAlert(name, name === VISITS_UNKNOWN);
     visitsRender(now);
+}
+// Did the user ask for an alert for this name?
+function visitsWantsAlert(name) {
+    if (name === VISITS_UNKNOWN) return visitsCfg.unknown;
+    const prof = enrolledProfiles.find(p => p.name === name), grp = prof && prof.group ? prof.group.toLowerCase() : null;
+    return visitsCfg.names.includes(name.toLowerCase()) || Boolean(grp && visitsCfg.groups.includes(grp));
+}
+// Watch zone: the alert fires when a person with a running visit is inside the zone for two looks in a row.
+// It can fire again after the person was out of the zone for 5 seconds (and the one-minute quiet time is over).
+function visitsZoneCheck(inZone, now) {
+    inZone.forEach(n => {
+        if (!visitsData.visits.some(v => v.open && v.n === n)) return;
+        const z = visitsInZone.get(n);
+        if (!z || now - z.last > 5000) { visitsInZone.set(n, { last: now, hits: 1, done: false }); return; }
+        z.last = now; z.hits++;
+        if (!z.done && z.hits >= 2) { z.done = true; if (visitsWantsAlert(n)) visitsAlert(n, n === VISITS_UNKNOWN); }
+    });
+    visitsInZone.forEach((z, n) => { if (now - z.last > 5000) visitsInZone.delete(n); });
 }
 
 // The face finder sometimes draws a weak extra box between two people who stand close.
@@ -111,15 +129,16 @@ function visitsUpdate(faces, bodies, now) {
     visitsLastRunTs = now;
     visitsRollDay(now);
     const names = new Set(); let unknown = 0, strangers = 0, realFaces = 0;
+    const inZone = guardZoneActive() ? new Set() : null;      // who is inside the watch zone in this look
     for (const f of faces) {
         const id = f.identity;
         if (!(id && id.matched) && visitsIsFalseBox(f, faces)) continue;
         realFaces++;
         if (!id || id.loading) continue;
-        if (id.matched) { names.add(id.name); continue; }
+        if (id.matched) { names.add(id.name); if (inZone && guardFaceInZone(f)) inZone.add(id.name); continue; }
         unknown++;
         // an unclear picture or "could be two saved people" is not a stranger
-        if (id.reason !== 'Face not clear enough for ID' && id.reason !== 'Too close to call') strangers++;
+        if (id.reason !== 'Face not clear enough for ID' && id.reason !== 'Too close to call') { strangers++; if (inZone && guardFaceInZone(f)) inZone.add(VISITS_UNKNOWN); }
     }
     const inView = Math.max(bodies, realFaces);
     const moved = inView !== visitsNow.inView || unknown !== visitsNow.unknown;
@@ -144,6 +163,7 @@ function visitsUpdate(faces, bodies, now) {
         }
     });
     visitsPending.forEach((p, n) => { if (now - p.last > 1300) visitsPending.delete(n); });
+    if (inZone) visitsZoneCheck(inZone, now);
 }
 
 // Slow timer: ends visits nobody was seen in for a while, keeps the box up to date
@@ -180,7 +200,15 @@ function visitsRender(now = Date.now()) {
         left.textContent = `${v.open ? '● ' : ''}${v.n}${v.n === VISITS_UNKNOWN && v.max > 1 ? ` (up to ${v.max})` : ''}`;
         const right = document.createElement('span'); right.className = 'font-mono text-slate-400 shrink-0';
         right.textContent = v.open ? `${visitsClock(v.s)} → now (${visitsDuration(now - v.s)})` : `${visitsClock(v.s)} – ${visitsClock(v.e)} (${visitsDuration(v.e - v.s)})`;
-        row.appendChild(left); row.appendChild(right); visitsList.appendChild(row);
+        row.appendChild(left);
+        if (v.p) {      // the photo taken when the alert fired (js/guard.js)
+            const cam = document.createElement('button');
+            cam.type = 'button'; cam.textContent = '📷'; cam.title = 'Show the alert photo'; cam.setAttribute('aria-label', cam.title);
+            cam.className = 'shrink-0 ml-auto px-1 rounded hover:bg-slate-700 cursor-pointer';
+            cam.addEventListener('click', () => guardShowPhoto(v.p));
+            row.appendChild(cam);
+        }
+        row.appendChild(right); visitsList.appendChild(row);
     });
 }
 // One chip per saved person: tap = alert me when this person arrives
@@ -214,7 +242,8 @@ function visitsRenderChips() {
 // Another login on this device starts with an empty log (called by js/cloud.js)
 function visitsClearAll() {
     visitsData = { day: visitsDayKey(Date.now()), peak: 0, known: [], visits: [] };
-    visitsCfg.names = []; visitsCfg.groups = []; visitsPending.clear(); visitsLastAlert.clear();
+    visitsCfg.names = []; visitsCfg.groups = []; visitsPending.clear(); visitsLastAlert.clear(); visitsInZone.clear();
+    guardClearPhotos();
     visitsStore(); visitsStoreCfg(); visitsChipSig = null; visitsRender(); visitsRenderChips();
 }
 
@@ -230,8 +259,9 @@ visitsExportBtn.addEventListener('click', () => {
 });
 visitsClearBtn.addEventListener('click', () => {
     if (!visitsData.visits.length && !visitsData.peak) return;
-    if (!window.confirm('Clear the visit log and today\'s counters?')) return;
-    visitsData = { day: visitsDayKey(Date.now()), peak: 0, known: [], visits: [] }; visitsPending.clear();
+    if (!window.confirm('Clear the visit log, the alert photos and today\'s counters?')) return;
+    visitsData = { day: visitsDayKey(Date.now()), peak: 0, known: [], visits: [] }; visitsPending.clear(); visitsInZone.clear();
+    guardClearPhotos();
     visitsStore(); visitsRender();
 });
 
@@ -240,6 +270,7 @@ function visitsApplyCfg(c) {
     visitsSetCfg(c);
     try { localStorage.setItem(VISITS_CFG_KEY, JSON.stringify(visitsCfg)); } catch (_) {}
     visitsAlertUnknown.checked = visitsCfg.unknown; visitsAlertSound.checked = visitsCfg.sound;
+    guardApplyCfg();
     visitsChipSig = null; visitsRenderChips();
 }
 
