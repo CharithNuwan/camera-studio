@@ -62,6 +62,7 @@ function switchTab(tabId) {
     });
     if (tabId === 'tab-lie') drawPolygraphGraph();
     if (tabId === 'tab-photo' && lastPhotoAnalysis) drawPhotoOverlay();
+    mobileOnTabChange(tabId);      // js/mobile.js: keeps the phone's bottom bar in step
 }
 
 function ensureAudioCtx() {

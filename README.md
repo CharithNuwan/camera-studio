@@ -20,6 +20,19 @@ The visit log and alert choices stay in this browser only (they are not sent to 
 - **Tap a face to focus**: tap a face on the camera picture and the side panels, the games and the log follow that face. Tap it again, or the yellow pill, to release.
 - **Settings follow the login**: the saved startup settings, the alert choices and the "different people" answers travel inside the encrypted cloud file. The set that was changed last wins.
 
+## Guide
+
+The **❓ Guide** button in the top bar opens a window that explains every feature in simple words, with a search box and a "Take me there" button per group. The text is the `HELP_SECTIONS` list in `js/help.js`: when a feature is added, add its item there. A link ending in `#guide` opens the guide directly.
+
+## Phone layout
+
+On a screen 640 px wide or less, `js/mobile.js` puts the class `m-phone` on the body and the rules at the end of `css/style.css` take over. A wider screen is not affected. It is one page, not a second copy.
+
+- **Pages**: a bar at the bottom with Live, People, Mood, Watch and More. A block marked `data-mpage="people"` shows only on that page.
+- **Folding boxes**: a box marked `data-fold="key"` folds to its first row (add `data-fold-open` to start open). What the user opened is remembered.
+- **Expert settings**: a block marked `data-expert="Label"` sits behind a "⚙ Label" button.
+- A new box for the first tab needs a `data-mpage` mark, or it shows on every phone page.
+
 ## Cloud account
 
 On the Vercel site the app opens with a login screen. A device stays signed in until "Sign out" is pressed (header, or Face ID panel → Cloud Account). From a local file or localhost there is no cloud, so the app opens without the login screen.

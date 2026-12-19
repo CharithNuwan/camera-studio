@@ -51,3 +51,45 @@ button, select, label, input, summary { touch-action: manipulation; }
     #actionBar select { flex: 1 1 100%; }
     #frameBar select { flex: 1 1 0; min-width: 0; }
 }
+
+/* ---- v32: phone layout. js/mobile.js puts "m-phone" on <body> when the screen is 640 px wide or less. ---- */
+/* Nothing below is active on a wider screen. */
+.m-only, #mobileNav, .m-expert-btn { display: none; }
+body.m-phone .m-only { display: block; }
+body.m-phone .m-desk-only { display: none !important; }
+body.m-phone #headerSub { display: none; }
+body.m-phone #appRoot { padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px)); }
+body.m-phone #facePrompt { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+/* the bottom bar */
+body.m-phone #mobileNav {
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px;
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+    padding: 5px 5px calc(5px + env(safe-area-inset-bottom, 0px));
+    background: rgba(2, 6, 23, 0.97); border-top: 1px solid #1e293b;
+}
+#mobileNav button {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+    min-height: 54px; border-radius: 14px; font-size: 11px; font-weight: 700; color: #94a3b8; cursor: pointer;
+}
+#mobileNav button .ico { font-size: 19px; line-height: 1.15; }
+#mobileNav button.is-on { background: #4f46e5; color: #fff; }
+/* one page at a time: a block marked data-mpage shows only on its page */
+body.m-phone[data-mpage="live"] [data-mpage]:not([data-mpage~="live"]),
+body.m-phone[data-mpage="people"] [data-mpage]:not([data-mpage~="people"]),
+body.m-phone[data-mpage="mood"] [data-mpage]:not([data-mpage~="mood"]),
+body.m-phone[data-mpage="watch"] [data-mpage]:not([data-mpage~="watch"]),
+body.m-phone[data-mpage="more"] [data-mpage]:not([data-mpage~="more"]) { display: none !important; }
+/* outside the Live page only Start and Stop stay of the camera buttons */
+body.m-phone:not([data-mpage="live"]) #actionBar button:not(#startBtn):not(#stopBtn),
+body.m-phone:not([data-mpage="live"]) #actionBar select { display: none !important; }
+/* folding boxes: the first row of a data-fold box is its title */
+body.m-phone [data-fold-head] { cursor: pointer; }
+body.m-phone [data-fold-head]::after { content: '▾'; margin-left: auto; padding-left: 8px; color: #cbd5e1; font-size: 20px; line-height: 1; }
+body.m-phone [data-fold].m-closed > [data-fold-head]::after { content: '▸'; }
+body.m-phone [data-fold].m-closed > :not([data-fold-head]) { display: none !important; }
+/* expert settings sit behind a button */
+body.m-phone .m-expert-btn {
+    display: block; width: 100%; min-height: 42px; padding: 10px 12px; text-align: left; cursor: pointer;
+    border-radius: 12px; background: #0f172a; border: 1px dashed #334155; color: #cbd5e1; font-size: 12px; font-weight: 600;
+}
+body.m-phone [data-expert]:not(.m-show) { display: none !important; }
