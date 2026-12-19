@@ -164,6 +164,7 @@ const autoEnrollUnknownToggle = el('autoEnrollUnknownToggle');
 const autoImproveProfilesToggle = el('autoImproveProfilesToggle');
 const faceFilterModeSelect = el('faceFilterModeSelect');
 const maxFacesSelect = el('maxFacesSelect');
+const crowdModeHint = el('crowdModeHint');
 const activeProfilesBadge = el('activeProfilesBadge');
 const selectAllProfilesBtn = el('selectAllProfilesBtn');
 const selectNoneProfilesBtn = el('selectNoneProfilesBtn');

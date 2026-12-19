@@ -67,6 +67,15 @@ const PROFILE_ANGLES = ['Front', 'Left', 'Right', 'Up', 'Down'];
 const PROFILE_ANGLE_CAP = { Front: 4, Left: 3, Right: 3, Up: 3, Down: 3 };   // most pictures kept per angle
 const PROFILE_MAX_SAMPLES = 16;
 const NEW_FACE_SAMPLES = 6;        // clear samples needed before a new person is saved
+// v28 experimental "Everyone (names only)" mode
+const CROWD_MAX_FACES = 40;            // boxes at most (the face finder rarely gives more)
+// Measured on a 1280-wide camera picture: faces about 105 px wide - the normal finder setting (320) sees 0 of 20,
+// 416 sees 10, 512 sees 15, 608 sees all 20; faces about 70 px - only 608 sees some. One finder run at 608 takes
+// about 220 ms on a ThinkPad T490, so this mode shows about 4 pictures per second.
+const CROWD_DET_W = 960;
+const CROWD_FINDER_INPUT = 608;
+const CROWD_RECHECK_KNOWN_MS = 8000;   // a face with a confirmed name is looked at again this often
+const CROWD_RECHECK_UNKNOWN_MS = 4000; // an unknown face gets another try this often (the first look may have been a bad angle)
 const NEW_FACE_ASK_BELOW = 0.62;   // a new face closer than this to a saved person is a "look-alike": ask before saving
 
 // v18 "find once, then follow" engine:

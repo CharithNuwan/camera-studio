@@ -55,12 +55,13 @@ async function readTrackFaceIdSample(tr, kx, ky, vw, vh, now) {
     };
 }
 
-async function runTrackFaceIdStep(tracks, activeProfiles, kx, ky, vw, vh, sp, now) {
-    const ready = tracks.filter(tr => tr.pts && !tr.lost);
-    const waiting = ready.filter(tr => isTrackIdDue(tr, now, sp.faceIdCacheMs)).sort((a, b) => (a.lastDescTs || 0) - (b.lastDescTs || 0));
+// focus (v28 crowd mode only) = the one face that was prepared for a look on this frame
+async function runTrackFaceIdStep(tracks, activeProfiles, kx, ky, vw, vh, sp, now, focus) {
+    const ready = focus ? tracks.filter(tr => !tr.lost && (tr.pts || tr.idDist)) : tracks.filter(tr => tr.pts && !tr.lost);
+    const waiting = focus ? focus.filter(tr => tr.pts) : ready.filter(tr => isTrackIdDue(tr, now, sp.faceIdCacheMs)).sort((a, b) => (a.lastDescTs || 0) - (b.lastDescTs || 0));
     if (!waiting.length) return;
     // One face per frame keeps the picture smooth; a face that has no name yet may take a second slot
-    const due = waiting.slice(0, waiting.some(tr => !tr.identity) ? 2 : 1);
+    const due = focus ? waiting : waiting.slice(0, waiting.some(tr => !tr.identity) ? 2 : 1);
     let fresh = false;
     try {
         for (const tr of due) {
@@ -84,7 +85,7 @@ async function runTrackFaceIdStep(tracks, activeProfiles, kx, ky, vw, vh, sp, no
         assignLiveTrackIdentities(ready, activeProfiles);
         updateFaceIdDebugFromTracks(ready);
         // Self-learning helpers (both use this frame's pictures, so they run before the next frame is grabbed)
-        if (!isBusyWithModalFlow) {
+        if (!isBusyWithModalFlow && !focus) {             // (crowd mode only names people: nothing is saved or learned)
             await tryAutoEnrollUnknown(due, ready, vw, vh, now);
             await tryAutoImproveMatchedProfiles(due, ready, vw, vh, now);
         }
@@ -221,6 +222,32 @@ function isTrackIdDue(tr, now, cacheMs) {
     return since >= (confirmed ? Math.min(cacheMs * 3, 6000) : cacheMs);
 }
 
+// ---- v28 experimental "Everyone (names only)" mode ----
+// The face finder runs on every frame and gives every face a box. Only ONE face per frame gets the
+// detailed look (its landmarks, then its Face ID crop), so the work per frame does not grow with the crowd.
+function isCrowdIdDue(tr, now, cacheMs) {
+    if (!tr.identity || tr.identity.loading) return true;
+    const since = now - (tr.lastDescTs || 0);
+    if (!tr.identity.matched) return since >= CROWD_RECHECK_UNKNOWN_MS;
+    const confirmed = tr.votes.length >= 3 && tr.votes.every(v => v && v.matched && v.name === tr.identity.name);
+    return since >= (confirmed ? CROWD_RECHECK_KNOWN_MS : cacheMs);
+}
+// Picks the face whose turn it is and reads its landmarks. Returns [that face] or [].
+async function prepareCrowdFocus(canId, kx, ky, vw, vh, sp, now) {
+    for (const tr of activeFaceTracks) { tr.lastSeen = now; tr.pts = null; tr.metrics = null; tr.rawExpr = null; tr.lost = false; }
+    if (!canId) return [];
+    // faces without a name first, then the one that waited longest; a re-check gives way on every other frame
+    const next = activeFaceTracks.filter(tr => isCrowdIdDue(tr, now, sp.faceIdCacheMs))
+        .sort((a, b) => ((a.identity ? 1 : 0) - (b.identity ? 1 : 0)) || ((a.lastDescTs || 0) - (b.lastDescTs || 0)))[0];
+    if (!next || (next.identity && (liveFrameCounter % 2))) return [];
+    grabVideoFrame(vw, vh);
+    next.pts = await readTrackLandmarks(next, kx, ky);
+    if (next.pts) return [next];
+    next.lastDescTs = now;
+    if (!next.identity) next.identity = makeUnknownIdentity(999, 'Face not clear enough for ID');
+    return [];
+}
+
 // v18 live loop: the slow face FINDER runs only now and then; in between, each known face is FOLLOWED
 // with the small landmark net (and the mood net) on a tight crop. About 3x faster than finding every frame.
 async function detectFrame() {
@@ -241,7 +268,7 @@ async function detectFrame() {
     const t0 = performance.now(), frameStream = currentStream, myFrame = ++liveFrameCounter;
     try {
         const vw = videoEl.videoWidth || 640, vh = videoEl.videoHeight || 480;
-        const targetW = isTurboMode ? sp.detW : Math.min(Math.max(480, sp.detW), vw);
+        const targetW = isCrowdMode ? Math.min(vw, CROWD_DET_W) : (isTurboMode ? sp.detW : Math.min(Math.max(480, sp.detW), vw));
         const targetH = Math.max(1, Math.round(targetW * (vh / vw)));
         if (detCanvas.width !== targetW || detCanvas.height !== targetH) { detCanvas.width = targetW; detCanvas.height = targetH; liveTracks = []; }
         const kx = vw / targetW, ky = vh / targetH, now = Date.now();
@@ -257,10 +284,10 @@ async function detectFrame() {
 
         const wantFace = needed.includes('tinyFace') && modelLoaded.tinyFace;
         const runLM = wantFace && modelLoaded.tinyLandmark && needed.includes('tinyLandmark');
-        const runExpr = runLM && modelLoaded.expression && needed.includes('expression');
+        const runExpr = !isCrowdMode && runLM && modelLoaded.expression && needed.includes('expression');   // (crowd mode: no mood)
 
         // Is the (slow) face finder due on this frame?
-        const anchorDue = wantFace && (!runLM || forceRedetect || !activeFaceTracks.length || (now - lastFullDetectTs) >= sp.redetectMs);
+        const anchorDue = wantFace && (isCrowdMode || !runLM || forceRedetect || !activeFaceTracks.length || (now - lastFullDetectTs) >= sp.redetectMs);
 
         // ---- Body detection (heavy: only now and then while faces are also being followed,
         //      and not on the same frame as the face finder, to avoid one long stutter) ----
@@ -286,7 +313,7 @@ async function detectFrame() {
                 const followedBefore = activeFaceTracks.slice(), boxBefore = new Map(followedBefore.map(t => [t, t.box]));
                 refreshDetCanvas();
                 const opts = new faceapi.TinyFaceDetectorOptions({
-                    inputSize: isTurboMode ? sp.tinyInput : Math.max(320, sp.tinyInput),
+                    inputSize: isCrowdMode ? CROWD_FINDER_INPUT : (isTurboMode ? sp.tinyInput : Math.max(320, sp.tinyInput)),
                     scoreThreshold: clamp(confidenceThreshold - 0.18, 0.14, 0.28)
                 });
                 const dets = ((await faceapi.detectAllFaces(detCanvas, opts)) || [])
@@ -301,6 +328,8 @@ async function detectFrame() {
                     // A face that is already followed keeps its smooth box (the finder only confirms it is still there)
                     const pb = boxBefore.get(tr);
                     if (pb && tr.lmRef && computeBoxIoU(pb, tr.box) >= 0.45) tr.box = pb;
+                    // (crowd mode has no landmark-following: the finder's box is only smoothed a little)
+                    else if (isCrowdMode && pb && computeBoxIoU(pb, tr.box) >= 0.45) tr.box = { x: pb.x + (tr.box.x - pb.x) * 0.6, y: pb.y + (tr.box.y - pb.y) * 0.6, width: pb.width + (tr.box.width - pb.width) * 0.6, height: pb.height + (tr.box.height - pb.height) * 0.6 };
                 });
                 activeFaceTracks = matched.filter(Boolean);
                 lastFullDetectTs = now; forceRedetect = false;
@@ -317,9 +346,11 @@ async function detectFrame() {
             }
 
             // ---- 2. Follow each face: landmarks every frame, mood net every Nth frame, age now and then ----
+            const crowdCanId = isCrowdMode && runLM && isFaceRecogEnabled && idModelReady && activeProfiles.length > 0;
+            const crowdFocus = isCrowdMode ? await prepareCrowdFocus(crowdCanId, kx, ky, vw, vh, sp, now) : null;
             let ageBudget = 1;
-            if (runLM && activeFaceTracks.length) grabVideoFrame(vw, vh);
-            for (const tr of activeFaceTracks) {
+            if (!isCrowdMode && runLM && activeFaceTracks.length) grabVideoFrame(vw, vh);
+            for (const tr of (isCrowdMode ? [] : activeFaceTracks)) {
                 tr.lastSeen = now;
                 if (!runLM) { tr.pts = null; tr.metrics = null; continue; }
                 const pts = await readTrackLandmarks(tr, kx, ky);
@@ -366,7 +397,12 @@ async function detectFrame() {
             }
 
             // ---- 3. Face ID: each followed face on its own sharp crop (v20) ----
-            if (isFaceRecogEnabled && idModelReady && (activeProfiles.length || isAutoEnrollUnknownEnabled || pendingNewFaces.some(c => c.forced))) {
+            if (isCrowdMode) {
+                if (crowdCanId) { if (crowdFocus.length) await runTrackFaceIdStep(activeFaceTracks, activeProfiles, kx, ky, vw, vh, sp, now, crowdFocus); }
+                else if (isFaceRecogEnabled && !idModelReady) setFaceIdDebug('Downloading Face ID model...', '', 'amber');
+                else if (isFaceRecogEnabled) { setFaceIdDebug('No active profiles', 'Save people in a normal mode first', 'amber'); activeFaceTracks.forEach(tr => { tr.identity = makeUnknownIdentity(); }); }
+                activeFaceTracks.forEach(tr => { tr.pts = null; });
+            } else if (isFaceRecogEnabled && idModelReady && (activeProfiles.length || isAutoEnrollUnknownEnabled || pendingNewFaces.some(c => c.forced))) {
                 if (runLM && activeFaceTracks.length) await runTrackFaceIdStep(activeFaceTracks, activeProfiles, kx, ky, vw, vh, sp, now);
             } else if (isFaceRecogEnabled && !idModelReady) {
                 setFaceIdDebug('Downloading Face ID model...', '', 'amber');
@@ -385,11 +421,11 @@ async function detectFrame() {
                     topLeft: [box.x, box.y], bottomRight: [box.x + box.width, box.y + box.height],
                     probability: tr.score || 0,
                     metrics,
-                    identity: isFaceRecogEnabled ? (!idModelReady ? makeLoadingIdentity() : (tr.identity ? tr.identity : (activeProfiles.length || isAutoEnrollUnknownEnabled ? makeLoadingIdentity() : makeUnknownIdentity()))) : null,
+                    identity: isFaceRecogEnabled ? (!idModelReady ? makeLoadingIdentity() : (tr.identity ? tr.identity : (crowdCanId ? Object.assign(makeLoadingIdentity(), { name: 'Checking…', reason: 'Waiting for its turn' }) : (activeProfiles.length || isAutoEnrollUnknownEnabled ? makeLoadingIdentity() : makeUnknownIdentity())))) : null,
                     age: isAgeGenderEnabled ? tr.age : null,
                     gender: isAgeGenderEnabled ? tr.gender : null,
                     advVibe: null,
-                    learn: getTrackLearnProgress(tr, now)          // v21: "learning" progress drawn on the face
+                    learn: isCrowdMode ? null : getTrackLearnProgress(tr, now)          // v21: "learning" progress drawn on the face
                 };
                 let smoothed = null;
                 if (runExpr && tr.rawExpr) {

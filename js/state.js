@@ -42,6 +42,7 @@ let isMultiPersonUnique = true;
 let isShowUnknownEnabled = true;
 let faceFilterMode = 'all';
 let maxFacesLimit = 6;
+let isCrowdMode = false;          // v28 experimental: everyone gets a box, names one by one, no mood, no auto save
 
 let isAutoLogEnabled = false;
 let isLieMeterEnabled = false;

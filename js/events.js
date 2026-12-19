@@ -252,7 +252,8 @@ exportProfilesBtn.addEventListener('click', () => {
     if (!enrolledProfiles.length) { showToast('No profiles to export.', 'warn'); return; }
     const data = enrolledProfiles.map(p => ({
         name: p.name, enabled: p.enabled !== false, colorIdx: p.colorIdx, baselineEAR: p.baselineEAR,
-        restingBaseline: p.restingBaseline || null, descriptors: p.descriptors, samplesMeta: p.samplesMeta, updatedAt: p.updatedAt
+        restingBaseline: p.restingBaseline || null, moodMemory: p.moodMemory || null,      // (mood memory: since v29)
+        descriptors: p.descriptors, samplesMeta: p.samplesMeta, updatedAt: p.updatedAt
     }));
     downloadBlob('face-id-profiles.json', new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
     showToast(`Exported ${data.length} profile(s).`, 'success');
@@ -264,6 +265,7 @@ importProfilesInput.addEventListener('change', async e => {
         const parsed = JSON.parse(await file.text());
         const list = Array.isArray(parsed) ? parsed : ((parsed && Array.isArray(parsed.profiles)) ? parsed.profiles : [parsed]);
         const isVec = d => Array.isArray(d) && d.length === 128 && d.every(n => typeof n === 'number' && Number.isFinite(n));
+        const isMoodMemory = m => Boolean(m && typeof m === 'object' && m.v === 1 && m.angles && typeof m.angles === 'object');
         const cleanMeta = m => ({
             quality: String((m && m.quality) || 'Imported').slice(0, 24), pose: String((m && m.pose) || 'Front').slice(0, 16),
             sharpness: (m && typeof m.sharpness === 'number') ? m.sharpness : null, brightness: (m && typeof m.brightness === 'number') ? m.brightness : null,
@@ -288,11 +290,13 @@ importProfilesInput.addEventListener('change', async e => {
                 existing.enabled = item.enabled !== false;
                 if (typeof item.baselineEAR === 'number' && item.baselineEAR >= 0.19 && item.baselineEAR <= 0.42) existing.baselineEAR = item.baselineEAR;
                 if (item.restingBaseline && typeof item.restingBaseline === 'object') existing.restingBaseline = item.restingBaseline;
+                if (isMoodMemory(item.moodMemory)) existing.moodMemory = item.moodMemory;
                 existing.updatedAt = new Date().toISOString();
             } else {
                 enrolledProfiles.push(normalizeProfile({
                     name, descriptors: kept.map(p => p.vec), samplesMeta: kept.map(p => p.meta), enabled: item.enabled !== false,
                     colorIdx: enrolledProfiles.length, baselineEAR: item.baselineEAR, restingBaseline: item.restingBaseline,
+                    moodMemory: isMoodMemory(item.moodMemory) ? item.moodMemory : null,
                     updatedAt: typeof item.updatedAt === 'string' ? item.updatedAt : new Date().toISOString()
                 }, enrolledProfiles.length));
             }
@@ -345,7 +349,14 @@ faceFilterModeSelect.addEventListener('change', e => {
     faceFilterMode = e.target.value === 'selected_only' ? 'selected_only' : 'all'; isShowUnknownEnabled = faceFilterMode === 'all'; showUnknownToggle.checked = isShowUnknownEnabled;
     refreshLiveViews(); if (lastPhotoAnalysis) drawPhotoOverlay();
 });
-maxFacesSelect.addEventListener('change', e => { maxFacesLimit = Number(e.target.value) || 6; });
+maxFacesSelect.addEventListener('change', e => {
+    const v = Number(e.target.value);
+    isCrowdMode = v === 0;                                         // v28: "Experimental: Everyone (names only)"
+    maxFacesLimit = isCrowdMode ? CROWD_MAX_FACES : (v || 6);
+    crowdModeHint.classList.toggle('hidden', !isCrowdMode);
+    liveTracks = []; activeFaceTracks = []; forceRedetect = true;  // the two ways of working do not share half-followed faces
+    if (isCrowdMode) showToast('Experimental mode: names only, checked one face at a time. No mood, no auto save.', 'info');
+});
 const setAllProfilesEnabled = enabled => safe(async () => {
     enrolledProfiles.forEach(p => { p.enabled = enabled; });
     await saveProfiles(); invalidateTrackIdentities(); renderEnrolledProfiles(); rematchPhotoIfLoaded();
