@@ -4,7 +4,11 @@ Real-Time AI Camera Studio. The app is plain files (`index.html`, `css/`, `js/`)
 
 ## Cloud account
 
-Saved people are kept in the browser. After signing in (Face ID panel → Cloud Account) they are also kept in a private Vercel Blob store, so every device gets the same list.
+On the Vercel site the app opens with a login screen. A device stays signed in until "Sign out" is pressed (header, or Face ID panel → Cloud Account). From a local file or localhost there is no cloud, so the app opens without the login screen.
+
+Saved people are kept in the browser and, when signed in, also in a private Vercel Blob store, so every device gets the same list.
+
+The login screen only hides the app; the page files themselves are public. What protects the saved people is the server check and the encryption below.
 
 - `js/cloud.js` — the sign-in panel and the sync in the browser.
 - `api/account.js` — the only server code. Vercel runs it at `/api/account`.

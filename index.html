@@ -27,6 +27,41 @@
 </head>
 <body class="antialiased selection:bg-indigo-500/30 selection:text-indigo-100">
 
+    <!-- Login screen (js/cloud.js): covers the app until you sign in, and stays away until you sign out.
+         Not used when the page runs from a local file or localhost, where there is no cloud. -->
+    <div id="cloudGate" style="position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;overflow:auto;padding:1rem;background:#020617">
+        <form id="cloudGateForm" class="w-full max-w-sm rounded-2xl bg-slate-900 border border-sky-500/30 shadow-2xl p-5 space-y-3" autocomplete="on">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-cyan-500 flex items-center justify-center shrink-0 text-lg">🔒</div>
+                <div>
+                    <h2 class="text-base font-extrabold text-white tracking-tight">Real-Time AI Camera Studio</h2>
+                    <p class="text-xs text-slate-400">Sign in to open the app</p>
+                </div>
+            </div>
+            <div>
+                <label for="cloudGateUser" class="block text-[10px] uppercase font-bold text-slate-400 mb-1">Username</label>
+                <input id="cloudGateUser" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+            </div>
+            <div>
+                <label for="cloudGatePass" class="block text-[10px] uppercase font-bold text-slate-400 mb-1">Password</label>
+                <input id="cloudGatePass" type="password" autocomplete="current-password" maxlength="200" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+            </div>
+            <button id="cloudGateBtn" type="submit" class="w-full px-3.5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-sm font-bold cursor-pointer">Sign in</button>
+            <p id="cloudGateStatus" class="text-xs text-slate-400" style="min-height:1rem"></p>
+            <p class="text-[10px] text-slate-500">You stay signed in on this device until you sign out. Your saved people are encrypted with your password before they go to the cloud.</p>
+        </form>
+    </div>
+    <script>
+        // Decided before anything is drawn, so a signed-in device never sees the login screen flash
+        (function () {
+            try {
+                var s = JSON.parse(localStorage.getItem('camera_studio_cloud_v1') || 'null');
+                var noCloudHere = location.protocol === 'file:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname) || !window.isSecureContext;
+                if ((s && s.token && s.key) || (noCloudHere && !/[?&]gate=1/.test(location.search))) document.getElementById('cloudGate').style.display = 'none';
+            } catch (e) {}
+        })();
+    </script>
+
     <!-- "Same person?" question: shown when a new face looks a bit like a saved person -->
     <div id="facePrompt" class="hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-50 w-[min(92vw,26rem)] rounded-2xl bg-slate-950/95 border border-amber-400/60 shadow-2xl backdrop-blur-md p-3">
         <div class="flex items-start gap-3">
@@ -45,7 +80,7 @@
     <!-- Toast Container -->
     <div id="toastContainer" class="fixed top-4 right-4 left-4 sm:left-auto z-50 flex flex-col items-end gap-2 pointer-events-none sm:max-w-sm"></div>
 
-    <div class="max-w-6xl mx-auto px-3 sm:px-5 py-4 space-y-4">
+    <div id="appRoot" class="max-w-6xl mx-auto px-3 sm:px-5 py-4 space-y-4">
 
         <!-- Header -->
         <header class="flex flex-wrap items-center justify-between gap-3">
@@ -68,6 +103,10 @@
                 <span id="modelsLoadedBadge" class="px-2.5 py-1 rounded-full bg-slate-900 border border-slate-800 font-mono font-semibold text-emerald-300">Models: 0/8</span>
                 <span id="fpsBadge" class="px-2.5 py-1 rounded-full bg-slate-900 border border-slate-800 font-mono font-semibold text-cyan-300">-- FPS</span>
                 <span id="aiStatusBadge" class="hidden px-2.5 py-1 rounded-full bg-amber-500/20 border border-amber-500/40 font-bold text-amber-200 animate-pulse">Loading...</span>
+                <span id="cloudUserChip" class="hidden inline-flex items-center gap-2 pl-2.5 pr-1 py-0.5 rounded-full bg-slate-900 border border-sky-500/40 font-bold text-sky-200">
+                    <span id="cloudUserChipName"></span>
+                    <button id="cloudHeaderLogoutBtn" type="button" class="px-2 py-0.5 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold cursor-pointer">Sign out</button>
+                </span>
             </div>
         </header>
 

@@ -20,10 +20,16 @@ const CLOUD_SAVE_MIN_GAP_MS = 180000;       // ...but not more often than this (
 const CLOUD_KDF_ROUNDS = 600000;            // PBKDF2 rounds: makes guessing passwords slow
 const CLOUD_MAGIC = [0x43, 0x53, 0x45, 0x31];   // "CSE1" = Camera Studio Encrypted, format 1
 const CLOUD_STRONG_PASSWORD = 10;           // shorter passwords get a warning (a new one must be this long)
+const CLOUD_OWNER_KEY = 'camera_studio_cloud_owner_v1';   // whose saved people are in this browser
+// The login screen in front of the app. Where there is no cloud (a local file, localhost, a page that is
+// not https) the app opens without it; "?gate=1" switches it on there for testing. Same rule as in index.html.
+const CLOUD_GATE = !(location.protocol === 'file:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname) || !window.isSecureContext) || /[?&]gate=1/.test(location.search);
 
 const cloudStatusBadge = el('cloudStatusBadge'), cloudStatusText = el('cloudStatusText'), cloudHint = el('cloudHint');
 const cloudLoginForm = el('cloudLoginForm'), cloudUserInput = el('cloudUserInput'), cloudPassInput = el('cloudPassInput'), cloudLoginBtn = el('cloudLoginBtn');
 const cloudSignedInRow = el('cloudSignedInRow'), cloudSyncBtn = el('cloudSyncBtn'), cloudPasswordBtn = el('cloudPasswordBtn'), cloudLogoutBtn = el('cloudLogoutBtn');
+const cloudGate = el('cloudGate'), cloudGateForm = el('cloudGateForm'), cloudGateUser = el('cloudGateUser'), cloudGatePass = el('cloudGatePass'), cloudGateBtn = el('cloudGateBtn'), cloudGateStatus = el('cloudGateStatus');
+const cloudUserChip = el('cloudUserChip'), cloudUserChipName = el('cloudUserChipName'), cloudHeaderLogoutBtn = el('cloudHeaderLogoutBtn');
 
 // token: the sign-in | etag: the cloud version this browser last saw | names: who was in it |
 // dirty: this browser has changes the cloud does not have yet | syncedAt: when they last agreed |
@@ -53,6 +59,16 @@ function cloudSetStatus(text, tone) {
     cloudHint.textContent = weak ? '⚠ Your password is short. The encryption is only as strong as the password - a short one can be guessed. Use "Change password" (10 letters or more).'
         : '🔒 Encrypted on this device with your password before upload. Nobody else can read it - and if you forget the password, the cloud copy cannot be opened.';
     cloudHint.className = `text-[10px] ${weak ? 'text-amber-300 font-semibold' : 'text-slate-500'}`;
+    // the login screen covers the app whenever nobody is signed in
+    const gated = CLOUD_GATE && !signedIn, wasGated = cloudGate.style.display !== 'none';
+    cloudGate.style.display = gated ? 'flex' : 'none';
+    el('appRoot').inert = gated;                                   // no clicks, no Tab key into the app behind it
+    document.documentElement.style.overflow = gated ? 'hidden' : '';
+    cloudGateStatus.textContent = text || '';
+    cloudGateStatus.className = `text-xs ${tone === 'bad' ? 'text-rose-300' : 'text-slate-400'}`;
+    if (gated && !wasGated) { if (currentStream) stopCamera(); if (cloudState.username) cloudGateUser.value = cloudState.username; }
+    cloudUserChip.classList.toggle('hidden', !signedIn);
+    cloudUserChipName.textContent = signedIn ? `👤 ${cloudState.username}` : '';
 }
 const cloudClock = ts => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
@@ -274,17 +290,17 @@ function cloudScheduleSave(delayMs) {
 // Called once at start-up (main.js), after the browser's own copy was loaded
 function cloudInit() {
     cloudLoadState();
-    if (cloudState.username) cloudUserInput.value = cloudState.username;
+    if (cloudState.username) cloudUserInput.value = cloudGateUser.value = cloudState.username;
     cloudSetStatus();
     if (cloudState.token) cloudSync(false);
 }
 
-cloudLoginForm.addEventListener('submit', async e => {
-    e.preventDefault();
-    const username = cloudUserInput.value.trim().toLowerCase(), password = cloudPassInput.value;
+// Used by the login screen and by the form in the Cloud Account panel
+async function cloudSignIn(usernameRaw, password) {
+    const username = usernameRaw.trim().toLowerCase();
     if (!username || !password) { cloudSetStatus('Enter your username and password.', 'bad'); return; }
     if (!cloudCryptoReady()) { cloudSetStatus('Encryption needs a secure (https) page.', 'bad'); return; }
-    cloudLoginBtn.disabled = true; cloudSetStatus('Signing in…');
+    cloudLoginBtn.disabled = cloudGateBtn.disabled = true; cloudSetStatus('Signing in…');
     try {
         const keys = await cloudDeriveKeys(username, password);       // the password itself is never sent
         const res = await cloudRequest('POST', 'login', { json: { username, password: keys.loginKey }, noAuth: true });
@@ -293,20 +309,30 @@ cloudLoginForm.addEventListener('submit', async e => {
         let rawKey;
         try { rawKey = await cloudUnlockDataKey(keys.lockKey, data.enc.wrappedKey); }
         catch (_) { cloudSetStatus('This login has no usable encryption key. Set it up again with tools/add-user.js.', 'bad'); return; }
+        // The saved people in this browser belong to the login that used it last: another login starts
+        // empty, so one person's faces never end up in another person's cloud copy.
+        let owner = null; try { owner = localStorage.getItem(CLOUD_OWNER_KEY); } catch (_) {}
+        if (owner && owner !== data.username && enrolledProfiles.length) await cloudApplyList([]);
+        try { localStorage.setItem(CLOUD_OWNER_KEY, data.username); } catch (_) {}
         cloudState = { token: data.token, username: data.username, etag: null, names: null, dirty: false, syncedAt: 0, key: cloudB64(rawKey), weak: password.length < CLOUD_STRONG_PASSWORD };
-        cloudKeyCache = null; cloudStoreState(); cloudPassInput.value = '';
+        cloudKeyCache = null; cloudStoreState(); cloudPassInput.value = cloudGatePass.value = ''; cloudUserInput.value = cloudGateUser.value = data.username;
         cloudSetStatus();
         await cloudSync(true);
     } catch (err) { cloudSetStatus(err.message, 'bad'); }
-    finally { cloudLoginBtn.disabled = false; }
-});
+    finally { cloudLoginBtn.disabled = cloudGateBtn.disabled = false; }
+}
+cloudLoginForm.addEventListener('submit', e => { e.preventDefault(); cloudSignIn(cloudUserInput.value, cloudPassInput.value); });
+cloudGateForm.addEventListener('submit', e => { e.preventDefault(); cloudSignIn(cloudGateUser.value, cloudGatePass.value); });
 cloudSyncBtn.addEventListener('click', () => cloudSync(true));
-cloudLogoutBtn.addEventListener('click', async () => {
+async function cloudSignOut() {
+    if (!cloudState.token) return;
     if (cloudState.dirty) await cloudSync(false);                    // last changes go up first
     try { await cloudRequest('POST', 'logout'); } catch (_) {}
     cloudForgetSignIn();
-    cloudSetStatus('Signed out. The saved people stay in this browser.');
-});
+    cloudSetStatus(CLOUD_GATE ? 'Signed out.' : 'Signed out. The saved people stay in this browser.');
+}
+cloudLogoutBtn.addEventListener('click', cloudSignOut);
+cloudHeaderLogoutBtn.addEventListener('click', cloudSignOut);
 cloudPasswordBtn.addEventListener('click', async () => {
     const oldPassword = window.prompt('Current password:'); if (!oldPassword) return;
     const newPassword = window.prompt(`New password (${CLOUD_STRONG_PASSWORD} letters or more - it also protects the encryption):`); if (!newPassword) return;

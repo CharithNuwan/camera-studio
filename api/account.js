@@ -24,7 +24,7 @@
 const crypto = require('crypto');
 const { put, get, BlobPreconditionFailedError } = require('@vercel/blob');
 
-const SESSION_DAYS = 30;
+const SESSION_DAYS = 3650;                 // a device stays signed in until it signs out (or the password changes)
 const MAX_SESSIONS = 10;
 const MAX_FAILS = 5;                       // wrong passwords in a row...
 const LOCK_MS = 15 * 60 * 1000;            // ...lock the login for this long
